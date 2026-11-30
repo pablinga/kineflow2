@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   ANY_PROFESSIONAL_ID,
-  getArgentinaHolidaysInRange,
   getFreeSlots,
   getWorkspace,
   getWorkspaceBookingContexts,
   normalizeDuration,
 } from "@/lib/public-booking";
+import { getHolidaysInRange } from "@/lib/holidays";
+import { loadArgentinaHolidayDates } from "@/lib/holidays-server";
 import {
   getSupabaseAdminClient,
   getSupabaseServerClient,
@@ -101,12 +102,14 @@ export async function GET(request: NextRequest) {
     // Cada consulta cruza de la función a la base: las que no dependen entre
     // sí salen juntas. El workspace se lee junto con la sesión, pero no se usa
     // ni se devuelve nada hasta validarla.
-    const [{ data: userData, error: userError }, workspaceResult] = await Promise.all([
+    const [{ data: userData, error: userError }, workspaceResult, holidayDates] = await Promise.all([
       supabase.auth.getUser(accessToken),
       getWorkspace(admin, workspaceId).then(
         (value) => ({ error: null, value }),
         (error: unknown) => ({ error, value: null }),
       ),
+      // Feriados nacionales (caché de un día; nunca falla: cae a la lista del código).
+      loadArgentinaHolidayDates(),
     ]);
 
     if (userError || !userData.user) {
@@ -145,13 +148,14 @@ export async function GET(request: NextRequest) {
         context,
         durationMinutes,
         from,
+        holidays: holidayDates,
         mode: "staff",
         to,
       });
 
       return NextResponse.json({
         durationMinutes,
-        holidays: getArgentinaHolidaysInRange(from, to),
+        holidays: getHolidaysInRange(holidayDates, from, to),
         slots: freeSlots.map((slot) => ({ ...slot, professionals: [] })),
       });
     }
@@ -198,6 +202,7 @@ export async function GET(request: NextRequest) {
           context,
           durationMinutes,
           from,
+          holidays: holidayDates,
           mode: "staff",
           to,
         }),
@@ -228,7 +233,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       durationMinutes,
-      holidays: getArgentinaHolidaysInRange(from, to),
+      holidays: getHolidaysInRange(holidayDates, from, to),
       slots,
     });
   } catch (error) {

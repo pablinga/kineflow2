@@ -44,7 +44,9 @@
     "test:demo:e2e": "node scripts/demo-e2e.mjs",
     "test:attribution:qa": "node scripts/attribution-check.mjs",
     "check:assetlinks": "node scripts/check-assetlinks.mjs",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:holidays": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/holidays.test.mjs",
+    "test:reminders": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/appointment-reminders.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",

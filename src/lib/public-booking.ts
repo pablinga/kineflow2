@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadArgentinaHolidayDates } from "@/lib/holidays-server";
 import { DEFAULT_SESSION_DURATION_MINUTES } from "@/lib/session-defaults";
 import {
   type ProfileLocality,
@@ -96,56 +97,9 @@ const TIME_ZONE_OFFSET = "-03:00";
 // awaiting_payment: reserva con seña sin pagar, ocupa el horario hasta que vence.
 const ACTIVE_APPOINTMENT_STATUSES = ["pending", "confirmed", "rescheduled", "awaiting_payment"];
 
-// TODO(enero de cada año): actualizar esta lista contra el calendario oficial
-// argentino. Los feriados móviles, turísticos y traslados por decreto cambian
-// cada año y deben revisarse manualmente antes de usar en producción.
-const ARGENTINA_HOLIDAYS = new Set<string>([
-  // 2026 - feriados nacionales inamovibles y móviles.
-  "2026-01-01",
-  "2026-02-16",
-  "2026-02-17",
-  "2026-03-24",
-  "2026-04-02",
-  "2026-04-03",
-  "2026-05-01",
-  "2026-05-25",
-  "2026-06-15",
-  "2026-06-20",
-  "2026-07-09",
-  "2026-08-17",
-  "2026-10-12",
-  "2026-11-23",
-  "2026-12-08",
-  "2026-12-25",
-  // 2026 - días puente/turísticos confirmados por Resolución 164/2025.
-  "2026-03-23",
-  "2026-07-10",
-  "2026-12-07",
-  // 2027 - feriados calculables; revisar traslados/puentes cuando se publique el calendario oficial.
-  "2027-01-01",
-  "2027-02-08",
-  "2027-02-09",
-  "2027-03-24",
-  "2027-03-26",
-  "2027-04-02",
-  "2027-05-01",
-  "2027-05-25",
-  "2027-06-20",
-  "2027-06-21",
-  "2027-07-09",
-  "2027-08-16",
-  "2027-10-11",
-  "2027-11-20",
-  "2027-12-08",
-  "2027-12-25",
-]);
-
-/** Feriados nacionales cargados en ARGENTINA_HOLIDAYS dentro del rango (YYYY-MM-DD). */
-export function getArgentinaHolidaysInRange(from: string, to: string) {
-  return Array.from(ARGENTINA_HOLIDAYS)
-    .filter((date) => date >= from && date <= to)
-    .sort();
-}
+// Feriados: tabla public.holidays con caché de un día (src/lib/holidays-server.ts)
+// y respaldo en el código (src/lib/holidays.ts). getFreeSlots los recibe como
+// parámetro; si no vienen, los carga.
 
 function normalizeTime(value: string) {
   return value.slice(0, 5);
@@ -642,10 +596,15 @@ export async function getFreeSlots(params: {
   context: BookingContext;
   durationMinutes: number;
   from: string;
+  /**
+   * Feriados nacionales (YYYY-MM-DD). Conviene cargarlos una vez por pedido
+   * con loadArgentinaHolidayDates y pasarlos; sin valor se cargan acá.
+   */
+  holidays?: Iterable<string>;
   mode?: FreeSlotsMode;
   to: string;
 }) {
-  const [availability, bookedAppointments, blockedDates] = await Promise.all([
+  const [availability, bookedAppointments, blockedDates, holidayDates] = await Promise.all([
     getAvailabilityRows(params.admin, params.context),
     getBookedAppointments(
       params.admin,
@@ -659,7 +618,9 @@ export async function getFreeSlots(params: {
       params.from,
       params.to,
     ),
+    params.holidays ?? loadArgentinaHolidayDates(),
   ]);
+  const holidays = new Set(holidayDates);
   const fromDate = new Date(`${params.from}T00:00:00.000Z`);
   const toDate = new Date(`${params.to}T00:00:00.000Z`);
   const todayDate = formatArgentinaDateValue(new Date());
@@ -683,7 +644,7 @@ export async function getFreeSlots(params: {
     const date = formatDateValue(currentDate);
     if (
       (mode === "public"
-        ? date <= todayDate || ARGENTINA_HOLIDAYS.has(date)
+        ? date <= todayDate || holidays.has(date)
         : date < todayDate) ||
       blockedDates.has(date)
     ) {

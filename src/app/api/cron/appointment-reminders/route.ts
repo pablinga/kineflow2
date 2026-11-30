@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
+import { interpretReminderClaim } from "@/lib/appointment-reminders";
 import { isWhatsAppNotificationsEnabled, sendWhatsAppMessage } from "@/lib/whatsapp";
 
 type ProfileRow = {
@@ -78,27 +79,56 @@ function formatReminderTime(scheduledAt: string) {
   });
 }
 
-async function trackReminderNotification(params: {
-  admin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
+type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
+
+// Reclama el recordatorio antes de enviarlo: inserta la fila "pending". El
+// índice único parcial (202612010111) deja una sola fila reminder
+// pending/sent por turno, así que si otra corrida ya lo reclamó el insert
+// falla con 23505 y esta no envía.
+async function claimReminderNotification(params: {
+  admin: AdminClient;
   appointmentId: string;
-  errorMessage?: string;
   patientId: string;
+}) {
+  const { data, error } = await params.admin
+    .from("appointment_notifications")
+    .insert({
+      appointment_id: params.appointmentId,
+      notification_type: "reminder",
+      patient_id: params.patientId,
+      provider: "meta",
+      status: "pending",
+    })
+    .select("id")
+    .single();
+  const outcome = interpretReminderClaim(error);
+
+  if (outcome === "error") {
+    console.error("appointment reminder claim failed", { code: error?.code });
+  }
+
+  return { id: (data as { id: string } | null)?.id ?? null, outcome };
+}
+
+async function finishReminderNotification(params: {
+  admin: AdminClient;
+  errorMessage?: string;
+  notificationId: string;
   providerMessageId?: string | null;
   status: "sent" | "failed";
 }) {
-  const { error } = await params.admin.from("appointment_notifications").insert({
-    appointment_id: params.appointmentId,
-    error_message: params.errorMessage,
-    notification_type: "reminder",
-    patient_id: params.patientId,
-    provider: "meta",
-    provider_message_id: params.providerMessageId,
-    sent_at: params.status === "sent" ? new Date().toISOString() : null,
-    status: params.status,
-  });
+  const { error } = await params.admin
+    .from("appointment_notifications")
+    .update({
+      error_message: params.errorMessage ?? null,
+      provider_message_id: params.providerMessageId ?? null,
+      sent_at: params.status === "sent" ? new Date().toISOString() : null,
+      status: params.status,
+    })
+    .eq("id", params.notificationId);
 
   if (error) {
-    console.error("appointment reminder tracking failed", error);
+    console.error("appointment reminder tracking failed", { code: error.code });
   }
 }
 
@@ -159,7 +189,7 @@ export async function GET(request: NextRequest) {
       .select("appointment_id")
       .in("appointment_id", appointmentIds)
       .eq("notification_type", "reminder")
-      .eq("status", "sent");
+      .in("status", ["pending", "sent"]);
 
     if (notificationsError) {
       console.error("appointment reminder duplicate check failed", notificationsError);
@@ -269,6 +299,7 @@ export async function GET(request: NextRequest) {
 
   let sent = 0;
   let failed = 0;
+  let skippedClaimed = 0;
 
   for (const appointment of pendingAppointments) {
     const patient = getPatient(appointment.patients);
@@ -283,6 +314,23 @@ export async function GET(request: NextRequest) {
         workspaceNames.get(appointment.workspace_id) ||
         "Profesional";
 
+    const claim = await claimReminderNotification({
+      admin,
+      appointmentId: appointment.id,
+      patientId: appointment.patient_id,
+    });
+
+    if (claim.outcome === "taken") {
+      skippedClaimed += 1;
+      continue;
+    }
+
+    if (claim.outcome === "error" || !claim.id) {
+      // Sin claim no se envía: mejor un recordatorio menos que uno doble.
+      failed += 1;
+      continue;
+    }
+
     try {
       const message = await sendWhatsAppMessage({
         templateLanguageCode: REMINDER_TEMPLATE_LANGUAGE_CODE,
@@ -296,23 +344,22 @@ export async function GET(request: NextRequest) {
         to: patient.phone_e164,
       });
 
-      await trackReminderNotification({
+      await finishReminderNotification({
         admin,
-        appointmentId: appointment.id,
-        patientId: appointment.patient_id,
+        notificationId: claim.id,
         providerMessageId: message.sid,
         status: "sent",
       });
       sent += 1;
     } catch (error) {
-      await trackReminderNotification({
+      // "failed" libera el claim: otra corrida puede reintentar.
+      await finishReminderNotification({
         admin,
-        appointmentId: appointment.id,
         errorMessage:
           error instanceof Error
             ? error.message
             : "No pudimos enviar el recordatorio por WhatsApp.",
-        patientId: appointment.patient_id,
+        notificationId: claim.id,
         status: "failed",
       });
       failed += 1;
@@ -323,6 +370,7 @@ export async function GET(request: NextRequest) {
     failed,
     processed: pendingAppointments.length,
     skippedAlreadySent: alreadySentIds.size,
+    skippedClaimed,
     skippedWithoutWhatsApp: appointments.length - eligibleAppointments.length,
     sent,
     windowEnd: windowEnd.toISOString(),
