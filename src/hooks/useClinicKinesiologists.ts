@@ -278,12 +278,12 @@ export function useClinicKinesiologists() {
       throw new Error("Ingresá un email válido.");
     }
 
+    // Búsqueda acotada (email exacto, pocas columnas) en vez de leer la tabla
+    // profiles: la clínica no debe poder listar los datos de otros
+    // kinesiólogos (202611300001).
     const supabase = getSupabaseClient();
     const { data, error: queryError } = await supabase
-      .from("profiles")
-      .select("id, full_name, email, license_number")
-      .eq("account_type", "KINESIOLOGO")
-      .eq("email", normalizedEmail)
+      .rpc("find_kinesiologist_by_email", { p_email: normalizedEmail })
       .maybeSingle();
 
     if (queryError) {
