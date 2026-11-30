@@ -56,8 +56,8 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_a, 'role', 'authenticated')::text, true);
   set local role authenticated;
 
-  insert into public.patients (owner_id, workspace_id, full_name, initial_condition, status, document_number)
-  values (v_a, v_ws, 'Paciente Prueba Integridad', 'Test', 'active', (39000000 + floor(random() * 999999))::bigint::text)
+  insert into public.patients (owner_id, workspace_id, full_name, initial_condition, status, document_number, phone)
+  values (v_a, v_ws, 'Paciente Prueba Integridad', 'Test', 'active', (39000000 + floor(random() * 999999))::bigint::text, '1155550000')
   returning id into v_p;
 
   insert into public.evolutions (owner_id, workspace_id, patient_id, clinical_notes)
