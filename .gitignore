@@ -37,3 +37,4 @@ supabase/.temp/
 # Claves de firma de Android: nunca al repo (ver docs/android-twa.md).
 *.keystore
 *.jks
+.claude/settings.local.json
