@@ -18,7 +18,8 @@ import {
 } from "@/lib/error-messages";
 import { arePublicAuthLinksVisible, isLoginEnabled } from "@/lib/signups";
 import { getSupabaseClient } from "@/lib/supabase";
-import { MIN_PASSWORD_LENGTH, isValidEmail } from "@/lib/auth";
+import { isValidEmail } from "@/lib/auth";
+import { getSafeRedirectPath } from "@/lib/safe-redirect";
 
 const ACCESS_CLOSED_MESSAGE =
   "Por el momento el acceso se encuentra cerrado. Si querés probar KineFlow, contactanos.";
@@ -84,7 +85,7 @@ export default function LoginPage() {
       }
 
       const params = new URLSearchParams(window.location.search);
-      router.replace(params.get("redirect") || "/dashboard");
+      router.replace(getSafeRedirectPath(params.get("redirect")));
     } catch (loginError) {
       logFriendlyError("login.submit", loginError);
       setError(
@@ -146,7 +147,6 @@ export default function LoginPage() {
               autoComplete="current-password"
               disabled={!loginEnabled}
               label="Contraseña"
-              minLength={MIN_PASSWORD_LENGTH}
               onChange={setPassword}
               required
               value={password}

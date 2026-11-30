@@ -10,7 +10,10 @@ const knownErrorMessages: Array<[RegExp, string]> = [
   // Cuentas de recepción dadas de baja por la clínica (ver /api/reception-members).
   [/user is banned/i, "Tu acceso a la clínica está desactivado. Contactá al administrador."],
   [/user already registered/i, "Ya existe una cuenta registrada con este email."],
-  [/password should be at least 6 characters/i, "La contraseña debe tener al menos 6 caracteres."],
+  [/password should be at least \d+ characters/i, "La contraseña es demasiado corta. Usá al menos 8 caracteres, con letras y números."],
+  // Protección de contraseñas filtradas de Supabase Auth (HaveIBeenPwned), si está activa.
+  [/pwned|known to be weak|easy to guess|leaked/i, "Esa contraseña aparece en filtraciones conocidas. Elegí otra."],
+  [/password should contain/i, "La contraseña tiene que tener al menos una letra y un número."],
   [/invalid password/i, "La contraseña no cumple con los requisitos."],
   [/weak password/i, "La contraseña no cumple con los requisitos."],
   [/signup is disabled/i, "El registro no está disponible en este momento."],

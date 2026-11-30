@@ -1,5 +1,3 @@
-export const MIN_PASSWORD_LENGTH = 6;
-
 export const PASSWORD_RECOVERY_CONFIRMATION =
   "Si el email está registrado, recibirás un enlace para restablecer tu contraseña.";
 

@@ -32,6 +32,8 @@
     "test:deletion": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/account-deletion.test.mjs",
     "test:trial": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/trial-reminders.test.mjs",
     "test:whatsapp-consent": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/whatsapp-consent.test.mjs",
+    "test:redirect": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/safe-redirect.test.mjs",
+    "test:password": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/password-policy.test.mjs",
     "test:cache": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/query-cache.test.mjs",
     "test:testimonials": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/landing-testimonials.test.mjs",
     "test:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/demo.test.mjs",
