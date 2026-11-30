@@ -519,38 +519,33 @@ end $$;
 --     migración). Se versionan acá con la definición de prod; en prod ya
 --     existen y el bloque no hace nada.
 --
--- TODO(prod-def): workspaces."select_own_or_member_workspaces"
--- TODO(prod-def): workspace_members."select_own_memberships"
--- El informe solo trae un resumen de la regla. Traer la definición exacta de
--- prod (roles, permissive, qual) con la consulta del reporte y reemplazar los
--- borradores de abajo antes de descomentarlos. Borrador según el informe:
---
--- do $$
--- begin
---   if not exists (select 1 from pg_policies where schemaname = 'public'
---                  and tablename = 'workspaces' and policyname = 'select_own_or_member_workspaces') then
---     create policy "select_own_or_member_workspaces"
---       on public.workspaces for select
---       to authenticated                      -- TODO(prod-def): roles reales
---       using (
---         owner_id = auth.uid()
---         or id in (
---           select workspace_members.workspace_id
---           from public.workspace_members
---           where workspace_members.user_id = auth.uid()
---             and workspace_members.status = 'accepted'
---         )
---       );
---   end if;
---
---   if not exists (select 1 from pg_policies where schemaname = 'public'
---                  and tablename = 'workspace_members' and policyname = 'select_own_memberships') then
---     create policy "select_own_memberships"
---       on public.workspace_members for select
---       to authenticated                      -- TODO(prod-def): roles reales
---       using (user_id = auth.uid());
---   end if;
--- end $$;
+-- Definición tomada de prod el 2026-11-30 (pg_policies: PERMISSIVE, to authenticated, SELECT).
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public'
+                 and tablename = 'workspaces' and policyname = 'select_own_or_member_workspaces') then
+    create policy "select_own_or_member_workspaces"
+      on public.workspaces for select
+      to authenticated
+      using (
+        owner_id = auth.uid()
+        or id in (
+          select workspace_members.workspace_id
+          from public.workspace_members
+          where workspace_members.user_id = auth.uid()
+            and workspace_members.status = 'accepted'
+        )
+      );
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public'
+                 and tablename = 'workspace_members' and policyname = 'select_own_memberships') then
+    create policy "select_own_memberships"
+      on public.workspace_members for select
+      to authenticated
+      using (user_id = auth.uid());
+  end if;
+end $$;
 -- ---------------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------------
