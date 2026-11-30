@@ -135,6 +135,7 @@ export function buildDemoAppointments(now: Date): Appointment[] {
       insuranceMemberNumber: null,
       insuranceProviderId: null,
       modality: "Presencial",
+      isHomeVisit: false,
       origin: "independent",
       originColor: "#0b97dc",
       originLabel: "Propio",

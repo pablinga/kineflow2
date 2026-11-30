@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeVisitChip } from "@/components/turnos/HomeVisitChip";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, RotateCcw, Wallet, XCircle } from "lucide-react";
 import { AppointmentPaymentModal } from "@/components/turnos/AppointmentPaymentModal";
@@ -181,6 +182,7 @@ export function PatientAppointmentHistory({
                     >
                       {status}
                     </span>
+                    {appointment.isHomeVisit ? <HomeVisitChip /> : null}
                     {clinicAppointment || cancelled ? null : !patientPays ? (
                       <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">
                         {getCoverageLabel(appointment)}

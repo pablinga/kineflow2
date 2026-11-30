@@ -26,10 +26,12 @@ import { WhatsAppConsentField } from "@/components/patients/WhatsAppConsentField
 import { hasPhoneNumberChanged } from "@/lib/phone";
 import { ImportarPacientesModal } from "@/components/patients/ImportarPacientesModal";
 import { NuevoPacienteModal } from "@/components/patients/NuevoPacienteModal";
+import { PatientAddressFields } from "@/components/patients/PatientAddressFields";
 import { PatientInsuranceFields } from "@/components/patients/PatientInsuranceFields";
 import { getPatientInitials, PatientCard } from "@/components/patients/PatientCard";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import {
+  EMPTY_PATIENT_ADDRESS,
   PATIENT_SEX_OPTIONS,
   usePatients,
   type NewPatientInput,
@@ -67,6 +69,7 @@ const emptyPatient: NewPatientInput = {
   birthDate: "",
   occupation: "",
   sex: "",
+  address: EMPTY_PATIENT_ADDRESS,
   insuranceMemberNumber: "",
   insuranceProviderId: "",
 };
@@ -439,6 +442,7 @@ export default function PatientsPage() {
       document: patient.document,
       occupation: patient.occupation,
       sex: patient.sex,
+      address: patient.address,
       email: patient.email,
       insuranceMemberNumber: patient.insuranceMemberNumber,
       insuranceProviderId: patient.insuranceProviderId ?? "",
@@ -903,6 +907,7 @@ export default function PatientsPage() {
             onClose={closeNewPatientModal}
             onSubmit={handleSubmit}
             onToggleInitialEvaluation={setCreateInitialEvaluation}
+            onUpdateAddress={(address) => setNewPatient((current) => ({ ...current, address }))}
             onUpdateField={updateField}
             onUpdateInitialEvaluationField={updateInitialEvaluationField}
             saving={saving}
@@ -1183,6 +1188,10 @@ export default function PatientsPage() {
                   value={editPatient.occupation ?? ""}
                 />
               </label>
+              <PatientAddressFields
+                onChange={(address) => setEditPatient((current) => ({ ...current, address }))}
+                value={editPatient.address}
+              />
               <label className="block">
                 <span className="text-sm font-semibold text-slate-700">
                   Estado

@@ -11,8 +11,72 @@ import { isStaffMembership } from "@/lib/workspace-permissions";
 import { normalizeDocumentNumber } from "@/lib/document-number";
 import { hasPhoneNumberChanged } from "@/lib/phone";
 import { buildWhatsAppConsentPatch, type WhatsAppConsentChoice } from "@/lib/whatsapp-consent";
+import { normalizePatientAddress, type PatientAddress } from "@/lib/home-visits";
+import type { SelectedLocality } from "@/hooks/useWorkspacePublicProfile";
 
 export type PatientStatus = "Activo" | "Inactivo";
+
+/** Dirección para atender a domicilio (todo opcional; calle vacía = sin dirección). */
+export type PatientAddressInput = Omit<PatientAddress, "locality"> & {
+  locality: SelectedLocality | null;
+};
+
+export const EMPTY_PATIENT_ADDRESS: PatientAddressInput = {
+  locality: null,
+  notes: "",
+  street: "",
+  unit: "",
+};
+
+type LocalityEmbed = {
+  display_name: string;
+  label: string;
+  name: string;
+  province_name: string;
+};
+
+/** Columnas de dirección + localidad embebida (para selects de patients). */
+export const PATIENT_ADDRESS_COLUMNS =
+  "address_street, address_unit, address_notes, address_locality_id, ar_localities(name, display_name, province_name, label)";
+
+export type PatientAddressRow = {
+  address_street: string | null;
+  address_unit: string | null;
+  address_notes: string | null;
+  address_locality_id: string | null;
+  ar_localities: LocalityEmbed | LocalityEmbed[] | null;
+};
+
+export function patientAddressFromRow(row: Partial<PatientAddressRow>): PatientAddressInput {
+  const embed = Array.isArray(row.ar_localities) ? row.ar_localities[0] : row.ar_localities;
+
+  return {
+    locality:
+      row.address_locality_id && embed
+        ? {
+            displayName: embed.display_name,
+            id: row.address_locality_id,
+            label: embed.label,
+            name: embed.name,
+            province: embed.province_name,
+          }
+        : null,
+    notes: row.address_notes ?? "",
+    street: row.address_street ?? "",
+    unit: row.address_unit ?? "",
+  };
+}
+
+function patientAddressToDb(address: PatientAddressInput) {
+  const normalized = normalizePatientAddress(address);
+
+  return {
+    address_locality_id: normalized.locality ? address.locality?.id ?? null : null,
+    address_notes: normalized.notes || null,
+    address_street: normalized.street || null,
+    address_unit: normalized.unit || null,
+  };
+}
 
 export type PatientSex = "female" | "male";
 
@@ -42,6 +106,7 @@ export type Patient = {
   birthDate: string;
   occupation: string;
   sex: PatientSex | "";
+  address: PatientAddressInput;
   insuranceMemberNumber: string;
   insuranceProviderId: string | null;
   insuranceProviderName: string;
@@ -68,6 +133,8 @@ export type NewPatientInput = {
   occupation?: string;
   /** "female" | "male" | ""; sin definir = no se toca al editar. */
   sex?: string;
+  /** Sin definir = no se toca al editar (importación, alta rápida). */
+  address?: PatientAddressInput;
   insuranceMemberNumber?: string;
   insuranceProviderId?: string;
   status?: PatientStatus;
@@ -80,7 +147,7 @@ export type PatientImportResult =
   | { ok: true }
   | { error: string; ok: false };
 
-type PatientRow = {
+type PatientRow = Partial<PatientAddressRow> & {
   id: string;
   assigned_professional_id: string | null;
   full_name: string;
@@ -199,6 +266,7 @@ function mapPatient(
     birthDate: row.birth_date ?? "",
     occupation: row.occupation ?? "",
     sex: normalizePatientSex(row.sex),
+    address: patientAddressFromRow(row),
     insuranceMemberNumber: row.insurance_member_number ?? "",
     insuranceProviderId: row.insurance_provider_id,
     insuranceProviderName:
@@ -229,6 +297,7 @@ function normalizePatientInput(input: NewPatientInput) {
     document: normalizeDocumentNumber(input.document),
     occupation: input.occupation === undefined ? undefined : input.occupation.trim().slice(0, 120),
     sex: input.sex === undefined ? undefined : normalizePatientSex(input.sex),
+    address: input.address,
     email: input.email.trim(),
     insuranceMemberNumber: input.insuranceMemberNumber?.trim() ?? "",
     insuranceProviderId: input.insuranceProviderId?.trim() ?? "",
@@ -352,7 +421,7 @@ export function usePatients(options: UsePatientsOptions = {}) {
       let patientQuery = supabase
         .from("patients")
         .select(
-          "id, assigned_professional_id, clinic_id, full_name, document_number, phone, email, initial_condition, birth_date, occupation, sex, insurance_provider_id, insurance_member_number, insurance_providers(name), status, phone_e164, whatsapp_consent",
+          `id, assigned_professional_id, clinic_id, full_name, document_number, phone, email, initial_condition, birth_date, occupation, sex, ${PATIENT_ADDRESS_COLUMNS}, insurance_provider_id, insurance_member_number, insurance_providers(name), status, phone_e164, whatsapp_consent`,
           { count: "exact" },
         )
         .order("status", { ascending: true })
@@ -675,6 +744,7 @@ export function usePatients(options: UsePatientsOptions = {}) {
       birth_date: input.birthDate || null,
       occupation: input.occupation || null,
       sex: input.sex || null,
+      ...(input.address ? patientAddressToDb(input.address) : {}),
       insurance_member_number: input.insuranceMemberNumber || null,
       insurance_provider_id: input.insuranceProviderId || null,
       status: mapPatientStatusToDb(input.status),
@@ -913,6 +983,9 @@ export function usePatients(options: UsePatientsOptions = {}) {
           ? {}
           : { occupation: normalizedInput.occupation || null }),
         ...(normalizedInput.sex === undefined ? {} : { sex: normalizedInput.sex || null }),
+        ...(normalizedInput.address === undefined
+          ? {}
+          : patientAddressToDb(normalizedInput.address)),
         insurance_member_number: normalizedInput.insuranceMemberNumber || null,
         insurance_provider_id: normalizedInput.insuranceProviderId || null,
         phone: normalizedInput.phone || null,

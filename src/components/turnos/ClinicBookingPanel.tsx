@@ -9,6 +9,7 @@ import {
   type RepeatSeriesState,
 } from "@/components/turnos/RepeatSeriesSection";
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { HomeVisitAddressHint } from "@/components/turnos/HomeVisitAddressHint";
 import type {
   Appointment,
   NewClinicAppointmentInput,
@@ -100,6 +101,7 @@ export function ClinicBookingPanel({
   const [newPatient, setNewPatient] = useState({ document: "", name: "", phone: "" });
   const [savingPatient, setSavingPatient] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [homeVisit, setHomeVisit] = useState(false);
   const [error, setError] = useState("");
   const [amountOverride, setAmountOverride] = useState<number | null>(null);
   const [repeatState, setRepeatState] = useState<RepeatSeriesState>("off");
@@ -241,7 +243,7 @@ export function ClinicBookingPanel({
         durationMinutes,
         insuranceMemberNumber: provider ? patient.insuranceMemberNumber || null : null,
         insuranceProviderId: provider?.id ?? null,
-        modality: "presencial",
+        modality: homeVisit ? "domicilio" : "presencial",
         notes: notes.trim(),
         patientId: patient.id,
         paymentType,
@@ -516,6 +518,21 @@ export function ClinicBookingPanel({
                 </span>
               ) : null}
             </label>
+          ) : null}
+
+          {patient ? (
+            <div>
+              <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-slate-700">
+                <input
+                  checked={homeVisit}
+                  className="h-5 w-5 rounded border-ocean-200 text-ocean-600"
+                  onChange={(event) => setHomeVisit(event.target.checked)}
+                  type="checkbox"
+                />
+                A domicilio
+              </label>
+              {homeVisit ? <HomeVisitAddressHint address={patient.address} /> : null}
+            </div>
           ) : null}
 
           {patient && professional ? (

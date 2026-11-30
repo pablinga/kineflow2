@@ -11,6 +11,7 @@ import {
   Edit3,
   IdCard,
   Mail,
+  MapPin,
   MessageCircle,
   Phone,
   Plus,
@@ -35,6 +36,12 @@ import {
   type PatientEvaluation,
 } from "@/hooks/usePatientEvaluations";
 import { getPatientSexLabel, usePatients } from "@/hooks/usePatients";
+import {
+  buildDirectionsUrl,
+  formatPatientAddress,
+  getMapsDestination,
+  hasPatientAddress,
+} from "@/lib/home-visits";
 import { useProfileNames } from "@/hooks/useProfileNames";
 import {
   useTreatments,
@@ -732,6 +739,27 @@ function PatientDetailPageContent() {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                  ) : null}
+                  {hasPatientAddress(patient.address) ? (
+                    <div className="flex min-w-0 items-start gap-2 md:col-span-3">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ocean-600" />
+                      <p className="min-w-0">
+                        <span className="break-words">{formatPatientAddress(patient.address)}</span>
+                        {patient.address.notes ? (
+                          <span className="block break-words text-slate-500">
+                            {patient.address.notes}
+                          </span>
+                        ) : null}
+                        <a
+                          className="mt-1 inline-flex min-h-9 items-center font-semibold text-ocean-700 underline-offset-2 hover:underline"
+                          href={buildDirectionsUrl(getMapsDestination(patient.address))}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          Cómo llegar
+                        </a>
+                      </p>
+                    </div>
                   ) : null}
                   {isWhatsAppNotificationsEnabled() ? (
                     <p className="flex items-center gap-2">

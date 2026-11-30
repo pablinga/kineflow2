@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoreVertical } from "lucide-react";
+import { HomeVisitChip } from "@/components/turnos/HomeVisitChip";
 import type { Appointment } from "@/hooks/useAppointments";
 import {
   appointmentStatusStyles,
@@ -97,6 +98,7 @@ export function AgendaAppointmentRow({
           >
             {status}
           </span>
+          {appointment.isHomeVisit ? <HomeVisitChip /> : null}
           {showOrigin ? (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <span
