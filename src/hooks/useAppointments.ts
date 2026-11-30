@@ -6,6 +6,7 @@ import { seriesSessionNumbers } from "@/lib/appointment-series";
 import type { DepositStatus } from "@/lib/deposits";
 import { getSupabaseClient } from "@/lib/supabase";
 import { formatDate } from "@/lib/format";
+import { argentinaDateTimeToIso, getArgentinaDateTimeParts } from "@/lib/dates";
 import { getFriendlyErrorMessage, mapSupabaseError } from "@/lib/error-messages";
 import {
   appointmentSignatureBucketName,
@@ -216,7 +217,9 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
 };
 
 function mapAppointment(row: AppointmentRow): Appointment {
-  const date = new Date(row.scheduled_at);
+  // Fecha y hora en Argentina, no en la zona del navegador: son los valores
+  // que después se usan para reprogramar.
+  const dateTime = getArgentinaDateTimeParts(row.scheduled_at);
   const patient = Array.isArray(row.patients) ? row.patients[0] : row.patients;
   const clinic = Array.isArray(row.clinics) ? row.clinics[0] : row.clinics;
   const clinicProfessional = Array.isArray(row.clinic_professionals)
@@ -242,12 +245,8 @@ function mapAppointment(row: AppointmentRow): Appointment {
     allowsSimultaneous: row.allows_simultaneous ?? false,
     attentionTypeId: row.attention_type_id ?? null,
     attentionTypeName: row.attention_type_name ?? null,
-    date: formatDate(date),
-    time: date.toLocaleTimeString("es-AR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }),
+    date: formatDate(dateTime.date),
+    time: dateTime.time,
     patient: patient?.full_name ?? "Paciente",
     reason: row.reason,
     conflictWarning: null,
@@ -309,6 +308,7 @@ function formatTimeRange(start: Date, durationMinutes: number) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "America/Argentina/Buenos_Aires",
   });
 
   return `${formatter.format(start)} a ${formatter.format(end)}`;
@@ -317,14 +317,6 @@ function formatTimeRange(start: Date, durationMinutes: number) {
 function parseTimeToMinutes(value: string) {
   const [hours, minutes] = value.split(":").map(Number);
   return hours * 60 + minutes;
-}
-
-function toLocalDateValue(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
 }
 
 function getClinicNameFromAvailability(row: AvailabilityRow) {
@@ -742,9 +734,8 @@ export function useAppointments(
     scheduledAt: string;
     workspaceId: string | null;
   }) {
-    const start = new Date(scheduledAt);
-    const startTime = start.getTime();
-    const endTime = startTime + durationMinutes * 60 * 1000;
+    // Día y franja en hora de Argentina, como clinic_professional_availability.
+    const startParts = getArgentinaDateTimeParts(scheduledAt);
     const conflictWarning = getConflictWarning(
       evaluateAppointmentConflict(appointments, {
         allowsSimultaneous,
@@ -757,11 +748,10 @@ export function useAppointments(
       }),
     );
 
-    const weekday = start.getDay();
-    const date = toLocalDateValue(start);
-    const startMinutes = start.getHours() * 60 + start.getMinutes();
-    const end = new Date(endTime);
-    const endMinutes = end.getHours() * 60 + end.getMinutes();
+    const weekday = startParts.weekday;
+    const date = startParts.date;
+    const startMinutes = startParts.minutesOfDay;
+    const endMinutes = startMinutes + durationMinutes;
     const supabase = getSupabaseClient();
     const { data, error: availabilityError } = await supabase
       .from("clinic_professional_availability")
@@ -833,7 +823,7 @@ export function useAppointments(
         allowsSimultaneous: input.allowsSimultaneous ?? false,
         durationMinutes: input.durationMinutes,
         ownerId: sessionData.user.id,
-        scheduledAt: new Date(`${date}T${input.time}`).toISOString(),
+        scheduledAt: argentinaDateTimeToIso(date, input.time),
         workspaceId: activeWorkspace.id,
       });
     }
@@ -842,7 +832,7 @@ export function useAppointments(
       owner_id: sessionData.user.id,
       workspace_id: activeWorkspace.id,
       patient_id: input.patientId,
-      scheduled_at: new Date(`${date}T${input.time}`).toISOString(),
+      scheduled_at: argentinaDateTimeToIso(date, input.time),
       duration_minutes: input.durationMinutes,
       modality: input.modality,
       reason: input.reason?.trim() || "Sesion",
@@ -876,7 +866,7 @@ export function useAppointments(
       owner_id: input.professionalId,
       workspace_id: activeWorkspace?.id ?? null,
       patient_id: input.patientId,
-      scheduled_at: new Date(`${date}T${input.time}`).toISOString(),
+      scheduled_at: argentinaDateTimeToIso(date, input.time),
       duration_minutes: input.durationMinutes,
       modality: input.modality,
       reason: input.reason?.trim() || "Sesion",
@@ -959,7 +949,7 @@ export function useAppointments(
     },
   ) {
     const supabase = getSupabaseClient();
-    const scheduledAt = new Date(`${date}T${time}`).toISOString();
+    const scheduledAt = argentinaDateTimeToIso(date, time);
     const currentAppointment = appointments.find(
       (appointment) => appointment.id === id,
     );

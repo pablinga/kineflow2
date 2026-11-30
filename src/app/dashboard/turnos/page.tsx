@@ -63,7 +63,7 @@ import { AppointmentEvolutionModal } from "@/components/turnos/AppointmentEvolut
 import { getSupabaseClient } from "@/lib/supabase";
 import { CLINIC_PROFESSIONAL_STATUS } from "@/lib/clinic-professionals";
 import { getPatientPlanLimitBlock } from "@/lib/patient-plan-limit";
-import { toArgentinaDateValue } from "@/lib/dates";
+import { formatArgentinaTime, toArgentinaDateValue } from "@/lib/dates";
 import { isWorkspaceStaff } from "@/lib/workspace-permissions";
 import { getPrefilledSessionAmount } from "@/lib/attention-pricing";
 import { DEFAULT_SESSION_PRICE } from "@/lib/session-defaults";
@@ -1066,13 +1066,8 @@ function LegacyAppointmentsPage() {
     setRescheduleAllowsSimultaneous(appointment.allowsSimultaneous);
     setRescheduleAttentionTypeId(appointment.attentionTypeId ?? "");
     setRescheduleDate(toArgentinaDateValue(scheduledAt));
-    setRescheduleTime(
-      scheduledAt.toLocaleTimeString("es-AR", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }),
-    );
+    // Fecha y hora en Argentina: rescheduleAppointment las interpreta así.
+    setRescheduleTime(formatArgentinaTime(scheduledAt));
   }
 
   function openPaymentModal(appointment: Appointment) {

@@ -43,7 +43,7 @@ import {
   DEFAULT_SESSION_PRICE,
 } from "@/lib/session-defaults";
 import { isWorkspaceStaff } from "@/lib/workspace-permissions";
-import { toArgentinaDateValue } from "@/lib/dates";
+import { toArgentinaDateValue, tryArgentinaDateTimeToIso } from "@/lib/dates";
 import { useCanSeeAmounts } from "@/hooks/useCanSeeAmounts";
 
 type ClinicProfessionalOption = {
@@ -630,14 +630,15 @@ export default function NewAppointmentPage() {
           (professional) => professional.id === selectedClinicProfessionalId,
         )?.professional_id
     : user?.id;
+  const appointmentScheduledAt = tryArgentinaDateTimeToIso(appointment.date, appointment.time);
   const appointmentConflict =
-    appointment.date && appointment.time && conflictOwnerId
+    appointmentScheduledAt && conflictOwnerId
       ? evaluateAppointmentConflict(appointments, {
           allowsSimultaneous: effectiveAllowsSimultaneous,
           capacityByWorkspace: getWorkspaceCapacityMap(workspaces),
           durationMinutes: appointment.durationMinutes,
           ownerId: conflictOwnerId,
-          scheduledAt: new Date(`${appointment.date}T${appointment.time}`).toISOString(),
+          scheduledAt: appointmentScheduledAt,
           workspaceId: activeWorkspace?.id ?? null,
         })
       : null;
@@ -1599,13 +1600,13 @@ export default function NewAppointmentPage() {
                   isLocallyBusy={(date) =>
                     Boolean(
                       conflictOwnerId &&
-                        appointment.time &&
+                        tryArgentinaDateTimeToIso(date, appointment.time) &&
                         evaluateAppointmentConflict(appointments, {
                           allowsSimultaneous: effectiveAllowsSimultaneous,
                           capacityByWorkspace: getWorkspaceCapacityMap(workspaces),
                           durationMinutes: appointment.durationMinutes,
                           ownerId: conflictOwnerId,
-                          scheduledAt: new Date(`${date}T${appointment.time}`).toISOString(),
+                          scheduledAt: tryArgentinaDateTimeToIso(date, appointment.time) ?? "",
                           workspaceId: activeWorkspace?.id ?? null,
                         }).kind !== "none",
                     )

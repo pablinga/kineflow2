@@ -33,6 +33,8 @@
     "test:trial": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/trial-reminders.test.mjs",
     "test:whatsapp-consent": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/whatsapp-consent.test.mjs",
     "test:cache": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/query-cache.test.mjs",
+    "test:argentina-time": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/argentina-time.test.mjs",
+    "test:appointment-status": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/appointment-status-rules.test.mjs",
     "test:testimonials": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/landing-testimonials.test.mjs",
     "test:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/demo.test.mjs",
     "test:demo:e2e": "node scripts/demo-e2e.mjs",
