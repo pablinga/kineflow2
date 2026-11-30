@@ -13,6 +13,7 @@ import {
   getProfileFooterUrl,
   getProfileShareCard,
   getProfileTitle,
+  hasPublicProfileContent,
   isProfileEmpty,
   normalizeProfileFields,
   normalizeTreatments,
@@ -71,6 +72,14 @@ test("perfil vacío sin bio ni tratamientos", () => {
   assert.equal(isProfileEmpty({ bio: "  ", treatments: [] }), true);
   assert.equal(isProfileEmpty({ bio: "", treatments: ["rpg"] }), false);
   assert.equal(isProfileEmpty({ bio: "Hola", treatments: [] }), false);
+});
+
+test("fila de la base con contenido (checklist y mails de bienvenida)", () => {
+  assert.equal(hasPublicProfileContent(null), false);
+  assert.equal(hasPublicProfileContent({ bio: null, treatments: [] }), false);
+  assert.equal(hasPublicProfileContent({ bio: "  ", treatments: ["inventado"] }), false);
+  assert.equal(hasPublicProfileContent({ bio: null, treatments: ["rpg"] }), true);
+  assert.equal(hasPublicProfileContent({ bio: "Atiendo en Rosario", treatments: null }), true);
 });
 
 test("descripción: bio recortada o resumen armado", () => {

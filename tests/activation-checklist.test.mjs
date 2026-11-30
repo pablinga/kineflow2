@@ -17,6 +17,7 @@ function test(name, fn) {
 const newAccount = {
   bookingLinkSharedAt: null,
   hasAvailability: false,
+  hasPublicProfile: false,
   onlineBookingCount: 0,
   patientCount: 0,
 };
@@ -29,13 +30,13 @@ const kinesiologo = {
   workspaceType: "PERSONAL",
 };
 
-test("cuenta nueva: 1 de 4 (25%), el primer pendiente es pacientes", () => {
+test("cuenta nueva: 1 de 5 (20%), el primer pendiente es pacientes", () => {
   const steps = getActivationSteps(newAccount);
 
   assert.deepEqual(getActivationProgress(steps), {
     completed: 1,
-    percent: 25,
-    total: 4,
+    percent: 20,
+    total: 5,
   });
   assert.equal(getFirstPendingStepId(steps), "patients");
 });
@@ -44,7 +45,7 @@ test("con 1 paciente el paso 2 queda completo y sigue horarios", () => {
   const steps = getActivationSteps({ ...newAccount, patientCount: 1 });
 
   assert.equal(steps.find((step) => step.id === "patients").done, true);
-  assert.equal(getActivationProgress(steps).percent, 50);
+  assert.equal(getActivationProgress(steps).percent, 40);
   assert.equal(getFirstPendingStepId(steps), "availability");
 });
 
@@ -70,6 +71,7 @@ test("todo completo: 100% y sin checklist", () => {
   const steps = getActivationSteps({
     bookingLinkSharedAt: "2026-10-10T12:00:00Z",
     hasAvailability: true,
+    hasPublicProfile: true,
     onlineBookingCount: 0,
     patientCount: 3,
   });
@@ -77,6 +79,47 @@ test("todo completo: 100% y sin checklist", () => {
   assert.equal(getActivationProgress(steps).percent, 100);
   assert.equal(getFirstPendingStepId(steps), null);
   assert.equal(getActivationChecklistMode({ ...kinesiologo, steps }), "hidden");
+});
+
+test("el perfil público va después de horarios y antes de compartir el link", () => {
+  const steps = getActivationSteps({
+    ...newAccount,
+    hasAvailability: true,
+    patientCount: 2,
+  });
+
+  assert.deepEqual(
+    steps.map((step) => step.id),
+    ["account", "patients", "availability", "public_profile", "booking_link"],
+  );
+  assert.equal(getFirstPendingStepId(steps), "public_profile");
+  assert.equal(
+    getFirstPendingStepId(
+      getActivationSteps({
+        ...newAccount,
+        hasAvailability: true,
+        hasPublicProfile: true,
+        patientCount: 2,
+      }),
+    ),
+    "booking_link",
+  );
+});
+
+test("sin perfil público el checklist no se da por terminado", () => {
+  const steps = getActivationSteps({
+    bookingLinkSharedAt: "2026-10-10T12:00:00Z",
+    hasAvailability: true,
+    hasPublicProfile: false,
+    onlineBookingCount: 0,
+    patientCount: 3,
+  });
+
+  assert.equal(getActivationProgress(steps).completed, 4);
+  assert.equal(
+    getActivationChecklistMode({ ...kinesiologo, hasAttendedAppointment: true, steps }),
+    "compact",
+  );
 });
 
 test("sin turnos asistidos: checklist completo; con actividad: compacto", () => {

@@ -110,6 +110,22 @@ export function isProfileEmpty(profile: Pick<PublicProfileFields, "bio" | "treat
   return !profile.bio.trim() && profile.treatments.length === 0;
 }
 
+/**
+ * Fila de workspace_public_profiles tal como viene de la base (bio nullable,
+ * treatments sin validar): ¿tiene contenido? Sin fila → false. Misma regla que
+ * isProfileEmpty; la usan el checklist del Inicio y los mails de bienvenida.
+ */
+export function hasPublicProfileContent(
+  row: { bio?: string | null; treatments?: unknown } | null | undefined,
+) {
+  if (!row) return false;
+
+  return !isProfileEmpty({
+    bio: typeof row.bio === "string" ? row.bio : "",
+    treatments: normalizeTreatments(row.treatments),
+  });
+}
+
 /** "Lic. Nombre" para particulares (si el nombre no trae ya el título). */
 export function getProfileDisplayName(profile: Pick<PublicProfileView, "name" | "type">) {
   const name = profile.name.trim() || "Kinesiología";

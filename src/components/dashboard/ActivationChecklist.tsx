@@ -52,6 +52,12 @@ const stepCopy: Record<
     short: "Días y horarios en los que atendés.",
     title: "Configurar tus horarios",
   },
+  public_profile: {
+    description:
+      "Contá en dos líneas cómo trabajás y qué tratamientos hacés. Es lo primero que ven tus pacientes al abrir tu link.",
+    short: "Lo primero que ven al abrir tu link.",
+    title: "Completar tu perfil público",
+  },
   booking_link: {
     description:
       "Tus pacientes reservan solos y reciben recordatorio por WhatsApp.",
@@ -149,6 +155,14 @@ export function ActivationChecklist({
 
     if (id === "availability") {
       return <LinkButton href={availabilityHref}>Cargar horarios</LinkButton>;
+    }
+
+    if (id === "public_profile") {
+      return (
+        <LinkButton href="/dashboard/configuracion#perfil">
+          Completar perfil
+        </LinkButton>
+      );
     }
 
     if (id === "booking_link") {

@@ -5,6 +5,7 @@ export type ActivationStepId =
   | "account"
   | "patients"
   | "availability"
+  | "public_profile"
   | "booking_link";
 
 export type ActivationFacts = {
@@ -16,6 +17,11 @@ export type ActivationFacts = {
   bookingLinkSharedAt: string | null;
   /** Turnos con booking_source public_link / public_qr. */
   onlineBookingCount: number;
+  /**
+   * El perfil público del espacio tiene bio o al menos un tratamiento
+   * (hasPublicProfileContent de public-profile.ts).
+   */
+  hasPublicProfile: boolean;
 };
 
 export type ActivationStep = {
@@ -29,6 +35,8 @@ export const ACTIVATION_STEP_ORDER: ActivationStepId[] = [
   "account",
   "patients",
   "availability",
+  // Antes de compartir el link: el perfil es lo primero que ve quien lo abre.
+  "public_profile",
   "booking_link",
 ];
 
@@ -38,6 +46,7 @@ export function getActivationSteps(facts: ActivationFacts): ActivationStep[] {
     account: true,
     patients: facts.patientCount > 0,
     availability: facts.hasAvailability,
+    public_profile: facts.hasPublicProfile,
     booking_link:
       Boolean(facts.bookingLinkSharedAt) || facts.onlineBookingCount > 0,
   };
