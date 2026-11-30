@@ -11,6 +11,7 @@ import { Plus, X } from "lucide-react";
 import { EvaluationFields } from "@/components/evaluations/EvaluationFields";
 import { PatientInsuranceFields } from "@/components/patients/PatientInsuranceFields";
 import { FieldLabel } from "@/components/ui/FieldLabel";
+import { WhatsAppConsentField } from "@/components/patients/WhatsAppConsentField";
 import type { InsuranceProvider } from "@/hooks/useInsuranceProviders";
 import type { NewEvaluationInput } from "@/hooks/usePatientEvaluations";
 import { PATIENT_SEX_OPTIONS, type NewPatientInput } from "@/hooks/usePatients";
@@ -253,6 +254,11 @@ export function NuevoPacienteModal({
               value={newPatient.phone}
             />
           </label>
+          <WhatsAppConsentField
+            id="new-patient-whatsapp-consent"
+            onChange={(value) => onUpdateField("whatsappConsent", value)}
+            value={newPatient.whatsappConsent}
+          />
           <label className="block">
             <span className="text-sm font-semibold text-slate-700">Email</span>
             <input

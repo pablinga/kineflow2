@@ -22,6 +22,8 @@ import { DashboardLoading } from "@/components/layout/DashboardLoading";
 import { DashboardSidebar } from "@/components/layout/DashboardSidebar";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { WhatsAppConsentField } from "@/components/patients/WhatsAppConsentField";
+import { hasPhoneNumberChanged } from "@/lib/phone";
 import { ImportarPacientesModal } from "@/components/patients/ImportarPacientesModal";
 import { NuevoPacienteModal } from "@/components/patients/NuevoPacienteModal";
 import { PatientInsuranceFields } from "@/components/patients/PatientInsuranceFields";
@@ -380,7 +382,21 @@ export default function PatientsPage() {
   }
 
   function updateEditField(field: keyof NewPatientInput, value: string) {
-    setEditPatient((current) => ({ ...current, [field]: value }));
+    setEditPatient((current) => {
+      const next = { ...current, [field]: value };
+
+      // El consentimiento de WhatsApp es para un número: si cambia, se desmarca
+      // y el profesional lo vuelve a confirmar.
+      if (
+        field === "phone" &&
+        editingPatient &&
+        hasPhoneNumberChanged(editingPatient.phone, value)
+      ) {
+        next.whatsappConsent = "false";
+      }
+
+      return next;
+    });
   }
 
   function updateInitialEvaluationField<Field extends keyof NewEvaluationInput>(
@@ -430,6 +446,7 @@ export default function PatientsPage() {
       phone: patient.phone,
       status: patient.status,
       assignedProfessionalId: patient.assignedProfessionalId ?? "",
+      whatsappConsent: patient.whatsappConsent ? "true" : "false",
     });
   }
 
@@ -1137,6 +1154,11 @@ export default function PatientsPage() {
                   value={editPatient.phone}
                 />
               </label>
+              <WhatsAppConsentField
+                id="edit-patient-whatsapp-consent"
+                onChange={(value) => updateEditField("whatsappConsent", value)}
+                value={editPatient.whatsappConsent}
+              />
               <label className="block">
                 <span className="text-sm font-semibold text-slate-700">
                   Email

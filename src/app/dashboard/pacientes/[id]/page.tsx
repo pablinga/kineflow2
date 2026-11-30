@@ -738,7 +738,7 @@ function PatientDetailPageContent() {
                       <MessageCircle className="h-4 w-4 text-ocean-600" />
                       {patient.whatsappRemindersActive
                         ? "Recordatorios por WhatsApp: activos"
-                        : "Recordatorios por WhatsApp: pendientes. El paciente los activa al reservar por tu link."}
+                        : "Recordatorios por WhatsApp: inactivos. Activalos en Editar si el paciente aceptó, o se activan solos cuando reserva por tu link."}
                     </p>
                   ) : null}
                 </div>

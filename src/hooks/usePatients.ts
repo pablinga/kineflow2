@@ -10,6 +10,7 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { isStaffMembership } from "@/lib/workspace-permissions";
 import { normalizeDocumentNumber } from "@/lib/document-number";
 import { hasPhoneNumberChanged } from "@/lib/phone";
+import { buildWhatsAppConsentPatch, type WhatsAppConsentChoice } from "@/lib/whatsapp-consent";
 
 export type PatientStatus = "Activo" | "Inactivo";
 
@@ -45,7 +46,9 @@ export type Patient = {
   insuranceProviderId: string | null;
   insuranceProviderName: string;
   status: PatientStatus;
-  /** Aceptó los recordatorios por WhatsApp (reserva online) y tiene número válido. */
+  /** Aceptó recibir WhatsApp (en la reserva online o cargado por el profesional). */
+  whatsappConsent: boolean;
+  /** Aceptó los recordatorios por WhatsApp y tiene número válido. */
   whatsappRemindersActive: boolean;
   progress: string;
   lastSession: string;
@@ -68,6 +71,8 @@ export type NewPatientInput = {
   insuranceMemberNumber?: string;
   insuranceProviderId?: string;
   status?: PatientStatus;
+  /** "true" | "false"; sin definir = no se toca (importación, alta rápida). */
+  whatsappConsent?: WhatsAppConsentChoice;
 };
 
 /** Resultado por fila de importPatients (mismo orden que la entrada). */
@@ -201,6 +206,7 @@ function mapPatient(
         ? row.insurance_providers[0]?.name
         : row.insurance_providers?.name) ?? "",
     status: row.status === "active" ? "Activo" : "Inactivo",
+    whatsappConsent: Boolean(row.whatsapp_consent),
     whatsappRemindersActive: Boolean(row.whatsapp_consent && row.phone_e164),
     progress: lastEvolution
       ? formatDate(lastEvolution.session_date)
@@ -229,6 +235,7 @@ function normalizePatientInput(input: NewPatientInput) {
     name: input.name.trim(),
     phone: input.phone.trim(),
     status: input.status ?? "Activo",
+    whatsappConsent: input.whatsappConsent,
   };
 }
 
@@ -671,6 +678,11 @@ export function usePatients(options: UsePatientsOptions = {}) {
       insurance_member_number: input.insuranceMemberNumber || null,
       insurance_provider_id: input.insuranceProviderId || null,
       status: mapPatientStatusToDb(input.status),
+      ...(buildWhatsAppConsentPatch({
+        choice: input.whatsappConsent,
+        now: new Date(),
+        phone: input.phone,
+      }) ?? {}),
     };
   }
 
@@ -848,7 +860,7 @@ export function usePatients(options: UsePatientsOptions = {}) {
 
     const { data: previousPatient, error: previousPatientError } = await supabase
       .from("patients")
-      .select("phone")
+      .select("phone, whatsapp_consent, whatsapp_consent_at")
       .eq("workspace_id", activeWorkspace?.id ?? "")
       .eq("id", id)
       .maybeSingle();
@@ -860,17 +872,32 @@ export function usePatients(options: UsePatientsOptions = {}) {
     // Si cambia el número (no solo el formato), el consentimiento de WhatsApp
     // era para el número anterior: se borra y el paciente lo vuelve a dar al
     // reservar por el link.
-    const phoneChanged = hasPhoneNumberChanged(
-      (previousPatient as { phone: string | null } | null)?.phone,
-      normalizedInput.phone,
-    );
+    const previous = previousPatient as {
+      phone: string | null;
+      whatsapp_consent: boolean | null;
+      whatsapp_consent_at: string | null;
+    } | null;
+    const phoneChanged = hasPhoneNumberChanged(previous?.phone, normalizedInput.phone);
+    // Si el profesional marcó o desmarcó el consentimiento, manda eso; si no,
+    // un cambio de número borra el consentimiento anterior.
+    const consentPatch = buildWhatsAppConsentPatch({
+      choice: normalizedInput.whatsappConsent,
+      now: new Date(),
+      phone: normalizedInput.phone,
+      previous: {
+        consent: Boolean(previous?.whatsapp_consent),
+        consentAt: previous?.whatsapp_consent_at ?? null,
+        phoneChanged,
+      },
+    });
 
     const { error: updateError } = await supabase
       .from("patients")
       .update({
-        ...(phoneChanged
-          ? { phone_e164: null, whatsapp_consent: false, whatsapp_consent_at: null }
-          : {}),
+        ...(consentPatch ??
+          (phoneChanged
+            ? { phone_e164: null, whatsapp_consent: false, whatsapp_consent_at: null }
+            : {})),
         assigned_professional_id:
           activeWorkspace?.type === "CLINICA"
             ? normalizedInput.assignedProfessionalId || null
