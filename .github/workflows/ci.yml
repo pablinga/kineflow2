@@ -1,0 +1,49 @@
+name: CI
+
+# Chequeos rápidos sin red ni credenciales: tipos, lint y tests puros de tests/.
+# El build no se corre acá (lo hace Vercel en cada deploy).
+# No corre test:rls, test:flows, *:qa ni *:e2e (necesitan Supabase/credenciales).
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [qa, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: tsc, lint y tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests de código fuente (billing-policy)
+        run: npm run test
+
+      - name: Tests puros (node --test)
+        # Sin argumentos: toma los *.test.mjs de tests/ (en Node 22 `node --test tests/` no funciona).
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test
