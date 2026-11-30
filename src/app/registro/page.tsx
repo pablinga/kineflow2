@@ -44,7 +44,12 @@ import {
   trackAcquisitionEvent,
 } from "@/lib/attribution-client";
 import { CLINIC_PROFESSIONAL_STATUS } from "@/lib/clinic-professionals";
-import { MIN_PASSWORD_LENGTH, isValidEmail } from "@/lib/auth";
+import { isValidEmail } from "@/lib/auth";
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_REQUIREMENTS_HINT,
+  validatePassword,
+} from "@/lib/password-policy";
 import { SIGNUP_PENDING_STORAGE_KEY } from "@/lib/signup-pending";
 
 type RegisterField = {
@@ -172,8 +177,10 @@ export default function RegisterPage() {
         return;
       }
 
-      if (password.length < MIN_PASSWORD_LENGTH) {
-        setError("La contraseña debe tener al menos 6 caracteres.");
+      const passwordError = validatePassword(password);
+
+      if (passwordError) {
+        setError(passwordError);
         return;
       }
 
@@ -542,9 +549,14 @@ export default function RegisterPage() {
                   <PasswordInput
                     autoComplete="new-password"
                     className="md:[&>span:last-child]:mt-1.5"
+                    hint={
+                      field.label === "Contraseña"
+                        ? PASSWORD_REQUIREMENTS_HINT
+                        : undefined
+                    }
                     key={field.label}
                     label={field.label}
-                    minLength={MIN_PASSWORD_LENGTH}
+                    minLength={PASSWORD_MIN_LENGTH}
                     onChange={field.onChange}
                     required
                     value={field.value}

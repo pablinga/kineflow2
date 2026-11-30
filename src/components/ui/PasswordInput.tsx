@@ -9,6 +9,8 @@ type PasswordInputProps = {
   autoComplete?: string;
   className?: string;
   disabled?: boolean;
+  /** Texto de ayuda debajo del campo (ej. requisitos de la contraseña). */
+  hint?: string;
   label: string;
   minLength?: number;
   onChange: (value: string) => void;
@@ -21,6 +23,7 @@ export function PasswordInput({
   autoComplete,
   className,
   disabled,
+  hint,
   label,
   minLength,
   onChange,
@@ -62,6 +65,9 @@ export function PasswordInput({
           )}
         </button>
       </span>
+      {hint ? (
+        <span className="mt-1.5 block text-xs text-slate-500">{hint}</span>
+      ) : null}
     </label>
   );
 }

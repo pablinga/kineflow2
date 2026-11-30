@@ -8,6 +8,12 @@ import { FieldLabel } from "@/components/ui/FieldLabel";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { getFriendlyErrorMessage } from "@/lib/error-messages";
 import { getSupabaseClient } from "@/lib/supabase";
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_REQUIREMENTS_HINT,
+  isValidPassword,
+  validatePassword,
+} from "@/lib/password-policy";
 
 type ReceptionMember = {
   email: string;
@@ -18,16 +24,26 @@ type ReceptionMember = {
   status: "pending" | "accepted" | "inactive";
 };
 
-const MIN_PASSWORD_LENGTH = 8;
 const PASSWORD_ALPHABET =
   "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*?";
 
-/** 12 caracteres aleatorios (sin I, l, O, 0, 1 para que no se confundan). */
+/**
+ * 12 caracteres aleatorios (sin I, l, O, 0, 1 para que no se confundan).
+ * Se repite hasta que cumpla las reglas (letra y número).
+ */
 function generatePassword(length = 12) {
-  const values = new Uint32Array(length);
-  crypto.getRandomValues(values);
+  for (;;) {
+    const values = new Uint32Array(length);
+    crypto.getRandomValues(values);
+    const candidate = Array.from(
+      values,
+      (value) => PASSWORD_ALPHABET[value % PASSWORD_ALPHABET.length],
+    ).join("");
 
-  return Array.from(values, (value) => PASSWORD_ALPHABET[value % PASSWORD_ALPHABET.length]).join("");
+    if (isValidPassword(candidate)) {
+      return candidate;
+    }
+  }
 }
 
 function getLoginUrl() {
@@ -65,8 +81,10 @@ async function receptionRequest<T>(
 }
 
 function validatePasswords(password: string, confirmation: string) {
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return `La contraseña tiene que tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+  const passwordError = validatePassword(password);
+
+  if (passwordError) {
+    return passwordError;
   }
 
   if (password !== confirmation) {
@@ -92,8 +110,9 @@ function PasswordFields({
       <div>
         <PasswordInput
           autoComplete="new-password"
+          hint={PASSWORD_REQUIREMENTS_HINT}
           label="Contraseña"
-          minLength={MIN_PASSWORD_LENGTH}
+          minLength={PASSWORD_MIN_LENGTH}
           onChange={onPasswordChange}
           required
           value={password}
@@ -114,7 +133,7 @@ function PasswordFields({
       <PasswordInput
         autoComplete="new-password"
         label="Confirmar contraseña"
-        minLength={MIN_PASSWORD_LENGTH}
+        minLength={PASSWORD_MIN_LENGTH}
         onChange={onConfirmationChange}
         required
         value={confirmation}

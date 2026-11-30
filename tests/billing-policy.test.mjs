@@ -227,6 +227,8 @@ test("Registro y login usan bloqueos explicitos y ocultan links publicos", () =>
   assert.match(loginPage, /if \(!loginEnabled\)[\s\S]*setError\(ACCESS_CLOSED_MESSAGE\)[\s\S]*return;/);
   assert.match(loginPage, /disabled=\{loading \|\| !loginEnabled\}/);
   assert.match(loginPage, /supabase\.auth\.signInWithPassword/);
+  assert.match(loginPage, /router\.replace\(getSafeRedirectPath\(params\.get\("redirect"\)\)\)/);
+  assert.match(registerPage, /validatePassword\(password\)/);
   assert.match(loginPage, /showAuthLinks \?/);
   assert.match(navbar, /href="\/login"[\s\S]*Ingresar/);
   assert.match(navbar, /showAuthLinks \?/);

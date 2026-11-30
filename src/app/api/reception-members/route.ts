@@ -4,6 +4,7 @@ import {
   getSupabaseAdminClient,
   getSupabaseServerClient,
 } from "@/lib/supabase-server";
+import { validatePassword } from "@/lib/password-policy";
 
 /**
  * Cuentas de recepción de una clínica, creadas por su admin con email y
@@ -21,9 +22,11 @@ import {
 
 const LOG_PREFIX = "[reception-members]";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 72;
 const MAX_NAME_LENGTH = 120;
+// Supabase responde weak_password si no cumple sus reglas (o, con la protección
+// de contraseñas filtradas activa, si aparece en HaveIBeenPwned).
+const WEAK_PASSWORD_MESSAGE =
+  "La contraseña es demasiado débil o aparece en filtraciones conocidas. Usá otra o generá una.";
 // Supabase no tiene "ban permanente": 100 años.
 const PERMANENT_BAN = "876000h";
 
@@ -44,18 +47,6 @@ type AuthorizedContext = {
 
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
-}
-
-function validatePassword(value: unknown) {
-  if (typeof value !== "string" || value.length < MIN_PASSWORD_LENGTH) {
-    return `La contraseña tiene que tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
-  }
-
-  if (value.length > MAX_PASSWORD_LENGTH) {
-    return `La contraseña puede tener hasta ${MAX_PASSWORD_LENGTH} caracteres.`;
-  }
-
-  return "";
 }
 
 /** Quien llama tiene que ser ADMIN del workspace y el workspace, una CLINICA. */
@@ -268,10 +259,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (createError?.code === "weak_password") {
-      return jsonError(
-        "La contraseña es demasiado débil. Usá una más larga o generá una.",
-        400,
-      );
+      return jsonError(WEAK_PASSWORD_MESSAGE, 400);
     }
 
     console.error(`${LOG_PREFIX} createUser failed`, {
@@ -394,6 +382,10 @@ export async function PATCH(request: NextRequest) {
     const { error } = await admin.auth.admin.updateUserById(member.user_id, {
       password: payload?.password as string,
     });
+
+    if (error?.code === "weak_password") {
+      return jsonError(WEAK_PASSWORD_MESSAGE, 400);
+    }
 
     if (error) {
       console.error(`${LOG_PREFIX} set_password failed`, { code: error.code });

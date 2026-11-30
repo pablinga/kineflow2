@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { LegalLinks } from "@/components/layout/LegalLinks";
 import { Logo } from "@/components/ui/Logo";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth";
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_REQUIREMENTS_HINT,
+  validatePassword,
+} from "@/lib/password-policy";
 import {
   getFriendlyErrorMessage,
   logFriendlyError,
@@ -130,10 +134,10 @@ export default function NewPasswordPage() {
       return;
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(
-        `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
-      );
+    const passwordError = validatePassword(password);
+
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -202,8 +206,9 @@ export default function NewPasswordPage() {
             <PasswordInput
               autoComplete="new-password"
               disabled={checkingSession || !sessionReady}
+              hint={PASSWORD_REQUIREMENTS_HINT}
               label="Nueva contraseña"
-              minLength={MIN_PASSWORD_LENGTH}
+              minLength={PASSWORD_MIN_LENGTH}
               onChange={setPassword}
               required
               value={password}
@@ -212,7 +217,7 @@ export default function NewPasswordPage() {
               autoComplete="new-password"
               disabled={checkingSession || !sessionReady}
               label="Confirmación de nueva contraseña"
-              minLength={MIN_PASSWORD_LENGTH}
+              minLength={PASSWORD_MIN_LENGTH}
               onChange={setConfirmPassword}
               required
               value={confirmPassword}
