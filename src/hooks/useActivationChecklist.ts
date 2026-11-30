@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useActiveWorkspace } from "@/hooks/useActiveWorkspace";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import type { ActivationFacts } from "@/lib/activation-checklist";
+import { hasPublicProfileContent } from "@/lib/public-profile";
 import { getFriendlyErrorMessage, mapSupabaseError } from "@/lib/error-messages";
 import { getSupabaseClient } from "@/lib/supabase";
 
@@ -17,6 +18,7 @@ const ONLINE_BOOKING_SOURCES = ["public_link", "public_qr"];
 const emptyFacts: ActivationFacts = {
   bookingLinkSharedAt: null,
   hasAvailability: false,
+  hasPublicProfile: false,
   onlineBookingCount: 0,
   patientCount: 0,
 };
@@ -77,8 +79,14 @@ export function useActivationChecklist(enabled: boolean) {
         .eq("status", "attended")
         .limit(1);
 
-      const [profileResult, patientsResult, availabilityResult, onlineResult, attendedResult] =
-        await Promise.all([
+      const [
+        profileResult,
+        patientsResult,
+        availabilityResult,
+        onlineResult,
+        attendedResult,
+        publicProfileResult,
+      ] = await Promise.all([
           supabase
             .from("profiles")
             .select("booking_link_shared_at, activation_checklist_dismissed_at")
@@ -97,6 +105,13 @@ export function useActivationChecklist(enabled: boolean) {
           accountType === "KINESIOLOGO"
             ? attendedQuery.eq("owner_id", userId)
             : attendedQuery.eq("workspace_id", workspaceId),
+          // Solo el dueño del espacio lee su perfil (RLS); el checklist solo
+          // se muestra al dueño.
+          supabase
+            .from("workspace_public_profiles")
+            .select("bio, treatments")
+            .eq("workspace_id", workspaceId)
+            .maybeSingle<{ bio: string | null; treatments: string[] | null }>(),
         ]);
 
       const firstError =
@@ -104,7 +119,8 @@ export function useActivationChecklist(enabled: boolean) {
         patientsResult.error ??
         availabilityResult?.error ??
         onlineResult.error ??
-        attendedResult.error;
+        attendedResult.error ??
+        publicProfileResult.error;
 
       if (firstError) {
         throw new Error(mapSupabaseError(firstError));
@@ -113,6 +129,7 @@ export function useActivationChecklist(enabled: boolean) {
       setFacts({
         bookingLinkSharedAt: profileResult.data?.booking_link_shared_at ?? null,
         hasAvailability: (availabilityResult?.data?.length ?? 0) > 0,
+        hasPublicProfile: hasPublicProfileContent(publicProfileResult.data),
         onlineBookingCount: onlineResult.count ?? 0,
         patientCount: patientsResult.count ?? 0,
       });
