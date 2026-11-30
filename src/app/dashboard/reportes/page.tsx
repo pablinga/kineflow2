@@ -14,6 +14,11 @@ import { useActiveWorkspace } from "@/hooks/useActiveWorkspace";
 import { useWorkspaceMedicalOrders } from "@/hooks/useMedicalOrders";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { formatCurrency } from "@/lib/payment-ui";
+import {
+  buildCoverageSettlement,
+  type SettlementSheet,
+  toExcelSheetName,
+} from "@/lib/coverage-billing";
 
 const paymentTypeOptions: Array<{ label: string; value: "all" | PaymentType }> = [
   { label: "Todos", value: "all" },
@@ -75,6 +80,72 @@ function downloadExcel(
   XLSX.writeFile(workbook, `kineflow-sesiones-${month}.xlsx`);
 }
 
+// Rendición mensual: una hoja por obra social / ART con lo que hay que
+// facturarle (regla en src/lib/coverage-billing.ts).
+function downloadSettlementExcel(sheets: SettlementSheet[], month: string) {
+  const workbook = XLSX.utils.book_new();
+  const usedNames = new Set<string>();
+  const summary: Array<Array<string | number>> = [
+    [`Rendición por obra social / ART · ${month}`],
+    [],
+    ["Prestador", "Tipo", "Sesiones", "Coseguro total", "Total a facturar"],
+    ...sheets.map((sheet) => [
+      sheet.providerName,
+      sheet.coverageLabel,
+      sheet.sessionCount,
+      sheet.copayTotal,
+      sheet.billableTotal,
+    ]),
+    [],
+    ["A facturar por sesión = valor por sesión − coseguro (nunca menos de 0)."],
+  ];
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet(summary),
+    toExcelSheetName("Resumen", usedNames),
+  );
+
+  for (const sheet of sheets) {
+    const data: Array<Array<string | number>> = [
+      [`${sheet.providerName} (${sheet.coverageLabel}) · ${month}`],
+      [],
+      [
+        "Paciente",
+        "DNI",
+        "N° afiliado",
+        "N° orden",
+        "Fechas de las sesiones",
+        "Cantidad",
+        "Valor por sesión",
+        "Coseguro por sesión",
+        "Total coseguro",
+        "Total a facturar",
+      ],
+      ...sheet.rows.map((row) => [
+        row.patientName,
+        row.patientDocument,
+        row.memberNumber,
+        row.orderNumber,
+        row.dates.join(", "),
+        row.sessionCount,
+        row.sessionPrice ?? "Varios",
+        row.copayPerSession ?? "Varios",
+        row.copayTotal,
+        row.billableTotal,
+      ]),
+      [],
+      ["Total", "", "", "", "", sheet.sessionCount, "", "", sheet.copayTotal, sheet.billableTotal],
+    ];
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet(data),
+      toExcelSheetName(sheet.providerName, usedNames),
+    );
+  }
+
+  XLSX.writeFile(workbook, `kineflow-rendicion-${month}.xlsx`);
+}
+
 function SessionsReportPageContent() {
   const { authError, loading, redirecting } = useRequireAuth();
   const { activeWorkspace, loaded: workspaceLoaded } = useActiveWorkspace();
@@ -91,6 +162,7 @@ function SessionsReportPageContent() {
     error: reportError,
     initialLoaded: reportInitialLoaded,
     loaded: reportLoaded,
+    providers: reportProviders,
     rows,
   } = useSessionsReport({
     month,
@@ -120,6 +192,34 @@ function SessionsReportPageContent() {
       }
     : null;
   const totalAmount = rows.reduce((total, row) => total + row.amount, 0);
+  const settlementSheets = buildCoverageSettlement({
+    appointments: rows.map((row) => ({
+      appointmentId: row.appointmentId,
+      copayAmount: row.copayAmount,
+      date: row.date,
+      memberNumber: row.memberNumber,
+      patientDocument: row.patientDocument,
+      patientId: row.patientId,
+      patientName: row.patient,
+      paymentType: row.paymentTypeCode,
+      providerId: row.providerId,
+      scheduledAt: row.scheduledAt,
+      sessionAmount: row.amount,
+      statusCode: row.statusCode,
+    })),
+    getOrderInfo: getOrderColumns
+      ? (appointmentId) => {
+          const info = medicalOrders.byAppointment.get(appointmentId);
+          const order =
+            info && info.kind !== "no_order"
+              ? medicalOrders.ordersById.get(info.orderId)
+              : undefined;
+
+          return order ? { orderNumber: order.orderNumber, sessionLabel: "" } : null;
+        }
+      : undefined,
+    providers: reportProviders,
+  });
 
   useEffect(() => {
     setProviderId("");
@@ -158,13 +258,24 @@ function SessionsReportPageContent() {
                 para rendir a cada prestador. Exportalas a Excel.
               </p>
             </div>
-            <Button
-              disabled={rows.length === 0}
-              onClick={() => downloadExcel(rows, month, hideProfessional, getOrderColumns)}
-              type="button"
-            >
-              Descargar Excel
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                disabled={rows.length === 0}
+                onClick={() => downloadExcel(rows, month, hideProfessional, getOrderColumns)}
+                type="button"
+              >
+                Descargar Excel
+              </Button>
+              <Button
+                disabled={settlementSheets.length === 0}
+                onClick={() => downloadSettlementExcel(settlementSheets, month)}
+                title="Excel con una hoja por obra social / ART: sesiones asistidas, coseguro y total a facturar"
+                type="button"
+                variant="secondary"
+              >
+                Rendición por obra social
+              </Button>
+            </div>
           </header>
 
           {reportError ? (

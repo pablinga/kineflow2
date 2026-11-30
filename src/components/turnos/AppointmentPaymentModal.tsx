@@ -36,15 +36,20 @@ export function AppointmentPaymentModal({
     appointment.depositStatus === "paid" || appointment.depositStatus === "retained"
       ? appointment.depositAmount ?? 0
       : 0;
+  // Obra social / ART con coseguro: se cobra el coseguro y el valor de la
+  // sesión (lo que se factura a la cobertura) queda igual.
+  const chargesCopay = appointment.paymentType !== "PARTICULAR";
   const [paymentForm, setPaymentForm] = useState<AppointmentPaymentInput>({
-    amount:
-      appointment.paymentStatus === "pending"
+    amount: chargesCopay
+      ? appointment.patientAmount
+      : appointment.paymentStatus === "pending"
         ? remainingSessionAmount({
             depositAmount: appointment.depositAmount,
             depositStatus: appointment.depositStatus,
             sessionAmount: appointment.amount,
           })
         : appointment.amount,
+    target: chargesCopay ? "copay" : "session",
     paymentMethod: appointment.paymentMethod,
     paymentNotes: appointment.paymentNotes,
   });
@@ -66,6 +71,12 @@ export function AppointmentPaymentModal({
         <p className="mt-1 text-sm text-slate-600">
           {appointment.patient} · {appointment.date} · {appointment.time}
         </p>
+        {chargesCopay ? (
+          <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm font-medium text-sky-800">
+            Turno por {appointment.paymentType === "ART" ? "ART" : "obra social"}: se
+            cobra el coseguro al paciente.
+          </p>
+        ) : null}
         {depositPaid > 0 && canSeeAmounts ? (
           <p className="mt-2 rounded-lg bg-violet-50 px-3 py-2 text-sm font-medium text-violet-800">
             Ya pagó una seña de {formatCurrency(depositPaid)} por Mercado Pago: el monto es el saldo.
@@ -76,7 +87,7 @@ export function AppointmentPaymentModal({
           {/* Recepción no ve montos: se guarda el monto del turno. */}
           {canSeeAmounts ? (
           <label className="block">
-            <FieldLabel required>Monto</FieldLabel>
+            <FieldLabel required>{chargesCopay ? "Coseguro" : "Monto"}</FieldLabel>
             <input
               className="mt-2 min-h-11 w-full rounded-lg border border-ocean-100 px-4 text-sm outline-none focus:border-ocean-400"
               min={0}

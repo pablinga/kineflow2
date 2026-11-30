@@ -36,6 +36,7 @@ import {
 } from "@/hooks/useWorkspaceSettings";
 import { useInsuranceProviders } from "@/hooks/useInsuranceProviders";
 import { useArtProviders } from "@/hooks/useArtProviders";
+import { parseCopayInput } from "@/lib/coverage-billing";
 import { useWorkspaceBlockedDates } from "@/hooks/useWorkspaceBlockedDates";
 
 type FormState = {
@@ -373,48 +374,105 @@ export default function WorkspaceSettingsPage() {
     save: (sessionPrice: number | null) => Promise<void>,
   ) {
     return (
-      <input
-        aria-label={`Precio por sesión de ${provider.name}`}
-        className="min-h-10 w-28 rounded-lg border border-ocean-100 px-2 text-sm outline-none focus:border-ocean-400 disabled:bg-slate-50"
-        defaultValue={provider.sessionPrice ?? ""}
-        disabled={!canEdit}
-        // Se re-monta cuando cambia el precio guardado, para mostrar el valor nuevo.
-        key={`${provider.id}-${provider.sessionPrice ?? "none"}`}
-        min={0}
-        onBlur={async (event) => {
-          const sessionPrice = parseProviderPrice(event.target.value);
+      <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+        Precio
+        <input
+          aria-label={`Precio por sesión de ${provider.name}`}
+          className="min-h-10 w-28 rounded-lg border border-ocean-100 px-2 text-sm outline-none focus:border-ocean-400 disabled:bg-slate-50"
+          defaultValue={provider.sessionPrice ?? ""}
+          disabled={!canEdit}
+          // Se re-monta cuando cambia el precio guardado, para mostrar el valor nuevo.
+          key={`${provider.id}-${provider.sessionPrice ?? "none"}`}
+          min={0}
+          onBlur={async (event) => {
+            const sessionPrice = parseProviderPrice(event.target.value);
 
-          if (sessionPrice === undefined) {
-            setError(invalidProviderPriceMessage);
-            return;
-          }
+            if (sessionPrice === undefined) {
+              setError(invalidProviderPriceMessage);
+              return;
+            }
 
-          if (sessionPrice === provider.sessionPrice) {
-            return;
-          }
+            if (sessionPrice === provider.sessionPrice) {
+              return;
+            }
 
-          setError("");
-          setMessage("");
+            setError("");
+            setMessage("");
 
-          try {
-            await save(sessionPrice);
-          } catch (saveError) {
-            setError(
-              getFriendlyErrorMessage(saveError, "No pudimos guardar el precio."),
-            );
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        placeholder="Sin precio"
-        step="0.01"
-        title="Precio por sesión"
-        type="number"
-      />
+            try {
+              await save(sessionPrice);
+            } catch (saveError) {
+              setError(
+                getFriendlyErrorMessage(saveError, "No pudimos guardar el precio."),
+              );
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          placeholder="Sin precio"
+          step="0.01"
+          title="Precio por sesión"
+          type="number"
+        />
+      </label>
+    );
+  }
+
+  // Coseguro por sesión (opcional): lo que paga el paciente en cada sesión con
+  // esta cobertura. Se propone al cobrar el turno. Guarda al salir del campo.
+  function renderProviderCopayInput(
+    provider: { id: string; name: string; copayAmount: number | null },
+    save: (copayAmount: number | null) => Promise<void>,
+  ) {
+    return (
+      <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+        Coseguro
+        <input
+          aria-label={`Coseguro por sesión de ${provider.name} (opcional)`}
+          className="min-h-10 w-28 rounded-lg border border-ocean-100 px-2 text-sm outline-none focus:border-ocean-400 disabled:bg-slate-50"
+          defaultValue={provider.copayAmount ?? ""}
+          disabled={!canEdit}
+          key={`${provider.id}-copay-${provider.copayAmount ?? "none"}`}
+          min={0}
+          onBlur={async (event) => {
+            const copayAmount = parseCopayInput(event.target.value);
+
+            if (copayAmount === undefined) {
+              setError("El coseguro tiene que ser un número mayor o igual a 0.");
+              return;
+            }
+
+            if (copayAmount === provider.copayAmount) {
+              return;
+            }
+
+            setError("");
+            setMessage("");
+
+            try {
+              await save(copayAmount);
+            } catch (saveError) {
+              setError(
+                getFriendlyErrorMessage(saveError, "No pudimos guardar el coseguro."),
+              );
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          placeholder="Sin coseguro"
+          step="0.01"
+          title="Coseguro por sesión (opcional)"
+          type="number"
+        />
+      </label>
     );
   }
 
@@ -686,6 +744,11 @@ export default function WorkspaceSettingsPage() {
               </span>
               <h2 className="text-xl font-bold text-ink">Obras sociales</h2>
             </div>
+            <p className="mt-2 text-sm text-slate-600">
+              En cada una podés cargar el precio por sesión y el coseguro por
+              sesión (opcional): lo que paga el paciente. Si tiene coseguro, al
+              cobrar el turno se propone ese monto.
+            </p>
 
             <form className="mt-5 flex gap-2 sm:gap-3" onSubmit={handleAddProvider}>
               <input
@@ -738,11 +801,18 @@ export default function WorkspaceSettingsPage() {
                       {provider.sessionPrice === null
                         ? "Sin precio"
                         : formatCurrency(provider.sessionPrice)}
+                      {provider.copayAmount
+                        ? ` · Coseguro ${formatCurrency(provider.copayAmount)}`
+                        : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                     {renderProviderPriceInput(provider, async (sessionPrice) => {
                       await updateProvider(provider.id, { sessionPrice });
+                      setMessage("Obra social actualizada.");
+                    })}
+                    {renderProviderCopayInput(provider, async (copayAmount) => {
+                      await updateProvider(provider.id, { copayAmount });
                       setMessage("Obra social actualizada.");
                     })}
                     <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
@@ -807,6 +877,10 @@ export default function WorkspaceSettingsPage() {
               </span>
               <h2 className="text-xl font-bold text-ink">ART</h2>
             </div>
+            <p className="mt-2 text-sm text-slate-600">
+              Precio por sesión y coseguro por sesión (opcional), igual que en
+              las obras sociales.
+            </p>
 
             <form className="mt-5 flex gap-2 sm:gap-3" onSubmit={handleAddArtProvider}>
               <input
@@ -859,11 +933,18 @@ export default function WorkspaceSettingsPage() {
                       {provider.sessionPrice === null
                         ? "Sin precio"
                         : formatCurrency(provider.sessionPrice)}
+                      {provider.copayAmount
+                        ? ` · Coseguro ${formatCurrency(provider.copayAmount)}`
+                        : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                     {renderProviderPriceInput(provider, async (sessionPrice) => {
                       await updateArtProvider(provider.id, { sessionPrice });
+                      setMessage("ART actualizada.");
+                    })}
+                    {renderProviderCopayInput(provider, async (copayAmount) => {
+                      await updateArtProvider(provider.id, { copayAmount });
                       setMessage("ART actualizada.");
                     })}
                     <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">

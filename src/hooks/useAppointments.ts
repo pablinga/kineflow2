@@ -19,6 +19,7 @@ import {
 import { useActiveClinic } from "@/hooks/useActiveClinic";
 import { useActiveWorkspace } from "@/hooks/useActiveWorkspace";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { getPatientChargeAmount } from "@/lib/coverage-billing";
 
 export type Appointment = {
   id: string;
@@ -56,6 +57,10 @@ export type Appointment = {
   paymentType: PaymentType;
   professionalName: string | null;
   amount: number;
+  /** Coseguro de la obra social / ART copiado al dar el turno (o lo cobrado). */
+  copayAmount: number | null;
+  /** Lo que paga el paciente: la sesión (particular) o el coseguro (cobertura). */
+  patientAmount: number;
   paymentStatus: PaymentStatus;
   paymentStatusLabel: string;
   paymentMethod: PaymentMethod | "";
@@ -124,6 +129,11 @@ export type NewClinicAppointmentInput = NewAppointmentInput & {
 
 export type AppointmentPaymentInput = {
   amount: number;
+  /**
+   * "copay": turno de obra social / ART con coseguro; el monto se guarda como
+   * coseguro cobrado y el valor de la sesión (lo que se factura) no cambia.
+   */
+  target?: "session" | "copay";
   paymentMethod: PaymentMethod | "";
   paymentNotes: string;
 };
@@ -145,6 +155,7 @@ type AppointmentRow = {
   clinic_id: string | null;
   clinic_professional_id: string | null;
   session_amount: number | null;
+  copay_amount?: number | string | null;
   payment_status: PaymentStatus | null;
   payment_method: PaymentMethod | null;
   paid_at: string | null;
@@ -234,6 +245,10 @@ function mapAppointment(row: AppointmentRow): Appointment {
     ? row.workspaces[0]
     : row.workspaces;
   const origin = row.appointment_origin ?? "independent";
+  const copayAmount =
+    row.copay_amount === null || row.copay_amount === undefined
+      ? null
+      : Number(row.copay_amount);
 
   return {
     id: row.id,
@@ -271,6 +286,12 @@ function mapAppointment(row: AppointmentRow): Appointment {
     paymentType: row.payment_type,
     professionalName: clinicProfessionalProfile?.full_name ?? null,
     amount: Number(row.session_amount ?? 0),
+    copayAmount,
+    patientAmount: getPatientChargeAmount({
+      copayAmount,
+      paymentType: row.payment_type,
+      sessionAmount: Number(row.session_amount ?? 0),
+    }),
     paymentStatus: row.payment_status ?? "pending",
     paymentStatusLabel: paymentStatusLabels[row.payment_status ?? "pending"],
     paymentMethod: row.payment_method ?? "",
@@ -602,7 +623,7 @@ export function useAppointments(
       let query = supabase
         .from("appointments")
         .select(
-          "id, owner_id, workspace_id, patient_id, scheduled_at, duration_minutes, allows_simultaneous, attention_type_id, attention_type_name, modality, reason, status, appointment_origin, clinic_id, clinic_professional_id, treatment_id, session_number, session_amount, insurance_provider_id, insurance_member_number, art_provider_id, payment_type, payment_status, payment_method, paid_at, payment_notes, signature_path, signed_at, deposit_amount, deposit_status, patients(full_name), clinics(name, color), clinic_professionals(color, profiles(full_name)), workspaces(color)",
+          "id, owner_id, workspace_id, patient_id, scheduled_at, duration_minutes, allows_simultaneous, attention_type_id, attention_type_name, modality, reason, status, appointment_origin, clinic_id, clinic_professional_id, treatment_id, session_number, session_amount, copay_amount, insurance_provider_id, insurance_member_number, art_provider_id, payment_type, payment_status, payment_method, paid_at, payment_notes, signature_path, signed_at, deposit_amount, deposit_status, patients(full_name), clinics(name, color), clinic_professionals(color, profiles(full_name)), workspaces(color)",
         )
         .order("scheduled_at", { ascending: true });
 
@@ -1023,7 +1044,9 @@ export function useAppointments(
     let query = supabase
       .from("appointments")
       .update({
-        session_amount: input.amount || 0,
+        ...(input.target === "copay"
+          ? { copay_amount: input.amount || 0 }
+          : { session_amount: input.amount || 0 }),
         payment_status: "paid",
         payment_method: input.paymentMethod || null,
         paid_at: new Date().toISOString(),

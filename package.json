@@ -28,6 +28,7 @@
     "test:agenda": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/clinic-agenda.test.mjs",
     "test:body": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/body-zones.test.mjs",
     "test:orders": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/medical-orders.test.mjs",
+    "test:coverage": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/coverage-billing.test.mjs",
     "test:age": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/patient-age.test.mjs",
     "test:deletion": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/account-deletion.test.mjs",
     "test:trial": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/trial-reminders.test.mjs",

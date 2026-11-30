@@ -614,7 +614,7 @@ export function ClinicAgenda() {
                   >
                     {appointment.paymentStatus === "pending"
                       ? canSeeAmounts
-                        ? `Sin cobrar · ${formatCurrency(appointment.amount)}`
+                        ? `Sin cobrar · ${formatCurrency(appointment.patientAmount)}`
                         : "Sin cobrar"
                       : appointment.paymentStatusLabel}
                   </span>

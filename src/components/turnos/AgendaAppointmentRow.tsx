@@ -66,8 +66,12 @@ export function AgendaAppointmentRow({
   const details = [
     appointment.attentionTypeName,
     showProfessional ? appointment.professionalName ?? "Sin profesional asignado" : null,
-    !clinicAppointment && !patientPaid ? getCoverageLabel(appointment) : null,
-    patientPaid && canSeeAmounts ? formatSessionAmount(appointment.amount) : null,
+    !clinicAppointment && appointment.paymentType !== "PARTICULAR" ? getCoverageLabel(appointment) : null,
+    patientPaid && canSeeAmounts
+      ? appointment.paymentType !== "PARTICULAR"
+        ? `Coseguro ${formatSessionAmount(appointment.patientAmount)}`
+        : formatSessionAmount(appointment.patientAmount)
+      : null,
   ].filter((value): value is string => Boolean(value));
   const hasActions = canMarkAttendance || pendingCharge || evolutionAction;
 

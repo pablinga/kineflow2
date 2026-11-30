@@ -188,7 +188,7 @@ function PatientDetailPageContent() {
   );
   const totalPaid = appointments
     .filter((appointment) => appointment.paymentStatus === "paid")
-    .reduce((total, appointment) => total + appointment.amount, 0);
+    .reduce((total, appointment) => total + appointment.patientAmount, 0);
   // Lo que debe el paciente: los turnos de obra social / ART no se le cobran.
   const totalPending = appointments
     .filter(
@@ -197,7 +197,7 @@ function PatientDetailPageContent() {
         appointment.status !== "Cancelado" &&
         isPatientPaidAppointment(appointment),
     )
-    .reduce((total, appointment) => total + appointment.amount, 0);
+    .reduce((total, appointment) => total + appointment.patientAmount, 0);
   // "Registrar cobro" abre el cobro del turno impago más antiguo que el
   // usuario puede cobrar (no los de clínica vistos por el profesional).
   const oldestPendingPaymentAppointment = [...appointments]
@@ -1051,7 +1051,7 @@ function PatientDetailPageContent() {
                         <p className="mt-2 text-sm font-bold text-ink">
                           {lastPaidAppointment
                             ? `${lastPaidAppointment.date} · ${formatCurrency(
-                                lastPaidAppointment.amount,
+                                lastPaidAppointment.patientAmount,
                               )}`
                             : "Sin cobros"}
                         </p>

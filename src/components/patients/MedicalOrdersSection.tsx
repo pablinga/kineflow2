@@ -1,7 +1,8 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { FileText, Paperclip, Pencil, Plus, Printer, Trash2, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { useArtProviders } from "@/hooks/useArtProviders";
@@ -221,6 +222,14 @@ function OrderCard({
             Ver orden
           </button>
         ) : null}
+        <Link
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-ocean-200 px-3 text-sm font-semibold text-ocean-800 transition hover:bg-ocean-50"
+          href={`/dashboard/pacientes/${order.patientId}/planilla?orden=${order.id}`}
+          title="Planilla de asistencia para la obra social, lista para imprimir"
+        >
+          <Printer className="h-4 w-4" />
+          Planilla
+        </Link>
         {canManage ? (
           <>
             <button
@@ -543,6 +552,13 @@ export function MedicalOrdersSection({
           Cargar orden
         </button>
       </div>
+      <Link
+        className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-ocean-700 hover:text-ocean-900"
+        href={`/dashboard/pacientes/${patientId}/planilla`}
+      >
+        <Printer className="h-4 w-4" />
+        Planilla para la obra social
+      </Link>
 
       {error || actionError ? (
         <p className="mt-3 text-sm font-semibold text-red-700">{error || actionError}</p>
