@@ -16,8 +16,15 @@ import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { formatMonto } from "@/lib/format";
 import { DEFAULT_SESSION_DURATION_MINUTES } from "@/lib/session-defaults";
 import { isWhatsAppNotificationsEnabled } from "@/lib/whatsapp";
+import {
+  BookingHomeVisitFields,
+  EMPTY_BOOKING_HOME_VISIT,
+  type BookingHomeVisitState,
+} from "./BookingHomeVisitFields";
 
 type BookingClientProps = {
+  /** El perfil público marca "Atiendo a domicilio": se pregunta dónde atender. */
+  offersHomeVisits?: boolean;
   workspaceId: string;
 };
 
@@ -126,7 +133,7 @@ function getErrorMessage(error: unknown, fallback: string) {
  * Selector de turnos y formulario de la reserva online. La página
  * (page.tsx, de servidor) lo muestra debajo del perfil público.
  */
-export function BookingClient({ workspaceId }: BookingClientProps) {
+export function BookingClient({ offersHomeVisits = false, workspaceId }: BookingClientProps) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [insuranceProviders, setInsuranceProviders] = useState<
@@ -160,6 +167,8 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [deposit, setDeposit] = useState<DepositInfo | null>(null);
+  const [homeVisit, setHomeVisit] = useState<BookingHomeVisitState>(EMPTY_BOOKING_HOME_VISIT);
+  const isHomeVisit = offersHomeVisits && homeVisit.modality === "domicilio";
 
   useEffect(() => {
     async function loadProfessionals() {
@@ -313,6 +322,11 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
       return;
     }
 
+    if (isHomeVisit && !homeVisit.street.trim()) {
+      setError("Completá la calle y el número de la dirección.");
+      return;
+    }
+
     setSaving(true);
     setError("");
 
@@ -321,6 +335,17 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
         `/api/public/booking/${encodeURIComponent(workspaceId)}`,
         {
           body: JSON.stringify({
+            ...(isHomeVisit
+              ? {
+                  address: {
+                    localityId: homeVisit.locality?.id ?? "",
+                    notes: homeVisit.notes,
+                    street: homeVisit.street,
+                    unit: homeVisit.unit,
+                  },
+                  modality: "domicilio",
+                }
+              : {}),
             artProviderId: paymentType === "ART" ? form.artProviderId : "",
             company: form.company,
             documentNumber: form.documentNumber,
@@ -391,7 +416,9 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
             <p className="mt-1">
               {confirmation.time} · {confirmation.durationMinutes} minutos
             </p>
-            {workspace?.address ? (
+            {isHomeVisit ? (
+              <p className="mt-2">📍 A domicilio: {homeVisit.street.trim()}</p>
+            ) : workspace?.address ? (
               <p className="mt-2">📍 {workspace.address}</p>
             ) : null}
             {rescheduleContact ? (
@@ -751,6 +778,9 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
                         </p>
                       ) : null}
                     </div>
+                  ) : null}
+                  {offersHomeVisits ? (
+                    <BookingHomeVisitFields onChange={setHomeVisit} value={homeVisit} />
                   ) : null}
                   {isWhatsAppNotificationsEnabled() ? (
                     <label className="flex items-start gap-3 rounded-lg border border-ocean-100 bg-white p-3 text-sm font-semibold leading-5 text-slate-700">

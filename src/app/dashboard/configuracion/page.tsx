@@ -38,6 +38,7 @@ import { useInsuranceProviders } from "@/hooks/useInsuranceProviders";
 import { useArtProviders } from "@/hooks/useArtProviders";
 import { parseCopayInput } from "@/lib/coverage-billing";
 import { useWorkspaceBlockedDates } from "@/hooks/useWorkspaceBlockedDates";
+import { MAX_TRAVEL_MINUTES } from "@/lib/home-visits";
 
 type FormState = {
   address: string;
@@ -45,6 +46,7 @@ type FormState = {
   defaultSessionDurationMinutes: string;
   defaultSessionPrice: string;
   email: string;
+  homeVisitTravelMinutes: string;
   maxSimultaneousAppointments: string;
   name: string;
   phone: string;
@@ -56,6 +58,7 @@ const emptyForm: FormState = {
   defaultSessionDurationMinutes: "",
   defaultSessionPrice: "",
   email: "",
+  homeVisitTravelMinutes: "",
   maxSimultaneousAppointments: "1",
   name: "",
   phone: "",
@@ -73,6 +76,7 @@ function toFormState(settings: WorkspaceSettings | null): FormState {
       settings.defaultSessionDurationMinutes?.toString() ?? "",
     defaultSessionPrice: settings.defaultSessionPrice?.toString() ?? "",
     email: settings.email,
+    homeVisitTravelMinutes: settings.homeVisitTravelMinutes?.toString() ?? "",
     maxSimultaneousAppointments: settings.maxSimultaneousAppointments.toString(),
     name: settings.name,
     phone: settings.phone,
@@ -258,12 +262,26 @@ export default function WorkspaceSettingsPage() {
         );
       }
 
+      const travelMinutes = toNullableNumber(form.homeVisitTravelMinutes);
+
+      if (
+        travelMinutes !== null &&
+        (!Number.isInteger(travelMinutes) ||
+          travelMinutes < 0 ||
+          travelMinutes > MAX_TRAVEL_MINUTES)
+      ) {
+        throw new Error(
+          `El tiempo de traslado debe ser un número entero entre 0 y ${MAX_TRAVEL_MINUTES}.`,
+        );
+      }
+
       await updateSettings({
         address: form.address,
         color: form.color,
         defaultSessionDurationMinutes: duration,
         defaultSessionPrice: price,
         email: form.email,
+        homeVisitTravelMinutes: travelMinutes,
         maxSimultaneousAppointments,
         name: form.name,
         phone: form.phone,
@@ -697,6 +715,32 @@ export default function WorkspaceSettingsPage() {
                   {activeWorkspace?.type === "CLINICA"
                     ? "Cuántos pacientes puede atender un mismo profesional en el mismo horario (ej: sala de rehabilitación). Dejalo en 1 si cada profesional atiende de a un paciente por vez."
                     : "Cuántos pacientes podés atender en el mismo horario (ej: gimnasio terapéutico). Dejalo en 1 si atendés de a un paciente por vez."}
+                </p>
+              </label>
+              <label className="block">
+                <span className="text-sm font-semibold text-slate-700">
+                  Tiempo de traslado entre domicilios (minutos)
+                </span>
+                <input
+                  className="mt-2 min-h-11 w-full max-w-xs rounded-lg border border-ocean-100 px-4 text-sm outline-none focus:border-ocean-400 disabled:bg-slate-50"
+                  disabled={!canEdit}
+                  max={MAX_TRAVEL_MINUTES}
+                  min={0}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      homeVisitTravelMinutes: event.target.value,
+                    }))
+                  }
+                  placeholder="0"
+                  step={1}
+                  type="number"
+                  value={form.homeVisitTravelMinutes}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Solo si atendés a domicilio. Al sugerir horarios libres (también
+                  en la reserva online) se deja este tiempo libre antes y después
+                  de cada turno a domicilio. Dejalo vacío o en 0 si no lo necesitás.
                 </p>
               </label>
             </div>

@@ -11,6 +11,8 @@ export type WorkspaceSettings = {
   defaultSessionDurationMinutes: number | null;
   defaultSessionPrice: number | null;
   email: string;
+  /** Margen de traslado entre domicilios (null = sin margen). */
+  homeVisitTravelMinutes: number | null;
   maxSimultaneousAppointments: number;
   name: string;
   phone: string;
@@ -22,6 +24,7 @@ type WorkspaceSettingsRow = {
   default_session_duration_minutes: number | null;
   default_session_price: number | null;
   email: string | null;
+  home_visit_travel_minutes: number | null;
   max_simultaneous_appointments: number;
   name: string;
   phone: string | null;
@@ -45,6 +48,7 @@ function mapWorkspaceSettings(row: WorkspaceSettingsRow): WorkspaceSettings {
     defaultSessionDurationMinutes: row.default_session_duration_minutes,
     defaultSessionPrice: row.default_session_price,
     email: row.email ?? "",
+    homeVisitTravelMinutes: row.home_visit_travel_minutes ?? null,
     maxSimultaneousAppointments: row.max_simultaneous_appointments ?? 1,
     name: row.name,
     phone: row.phone ?? "",
@@ -79,7 +83,7 @@ export function useWorkspaceSettings() {
       const { data, error: queryError } = await supabase
         .from("workspaces")
         .select(
-          "name, address, phone, email, color, default_session_price, default_session_duration_minutes, max_simultaneous_appointments",
+          "name, address, phone, email, color, default_session_price, default_session_duration_minutes, max_simultaneous_appointments, home_visit_travel_minutes",
         )
         .eq("id", activeWorkspace.id)
         .maybeSingle();
@@ -122,6 +126,7 @@ export function useWorkspaceSettings() {
           input.defaultSessionDurationMinutes ?? null,
         default_session_price: input.defaultSessionPrice ?? null,
         email: input.email.trim().toLowerCase() || null,
+        home_visit_travel_minutes: input.homeVisitTravelMinutes || null,
         max_simultaneous_appointments: input.maxSimultaneousAppointments,
         name: input.name.trim(),
         phone: input.phone.trim() || null,

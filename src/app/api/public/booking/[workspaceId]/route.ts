@@ -18,6 +18,12 @@ import {
   planBookingDeposit,
 } from "@/lib/deposit-payments";
 import { DEFAULT_SESSION_PRICE } from "@/lib/session-defaults";
+import {
+  buildBookingAddressNote,
+  isSameBookingAddress,
+  parseBookingHomeVisit,
+  type BookingHomeAddress,
+} from "@/lib/home-visits";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { formatPhoneToE164, isWhatsAppNotificationsEnabled } from "@/lib/whatsapp";
@@ -37,6 +43,8 @@ type RouteContext = {
 };
 
 type BookingRequestBody = {
+  /** Solo con modality "domicilio": calle, piso/depto, localidad y cómo entrar. */
+  address?: unknown;
   artProviderId?: string;
   company?: string;
   documentNumber?: string;
@@ -47,6 +55,8 @@ type BookingRequestBody = {
   insuranceMemberNumber?: string;
   insuranceProviderId?: string;
   lastName?: string;
+  /** "domicilio" pide la dirección; cualquier otro valor = en el consultorio. */
+  modality?: string;
   phone?: string;
   professionalId?: string;
   scheduledAt?: string;
@@ -56,10 +66,61 @@ type BookingRequestBody = {
 };
 
 type BookingPatient = {
+  address_locality_id: string | null;
+  address_street: string | null;
+  address_unit: string | null;
   id: string;
   phone_e164: string | null;
   whatsapp_consent: boolean | null;
 };
+
+const PATIENT_COLUMNS =
+  "id, phone_e164, whatsapp_consent, address_street, address_unit, address_locality_id";
+
+/** Si el espacio marcó "Atiendo a domicilio" en su perfil público. */
+async function offersHomeVisits(
+  admin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  workspaceId: string,
+) {
+  const { data, error } = await admin
+    .from("workspace_public_profiles")
+    .select("home_visits")
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error("No pudimos revisar el perfil del espacio.");
+  }
+
+  return (data as { home_visits: boolean } | null)?.home_visits === true;
+}
+
+/** Localidad del maestro (id válido + texto para la nota), o null. */
+async function resolveLocality(
+  admin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  localityId: string | null,
+) {
+  if (!localityId) {
+    return null;
+  }
+
+  const { data } = await admin
+    .from("ar_localities")
+    .select("id, label")
+    .eq("id", localityId)
+    .maybeSingle();
+
+  return (data as { id: string; label: string } | null) ?? null;
+}
+
+function addressColumns(address: BookingHomeAddress) {
+  return {
+    address_locality_id: address.localityId,
+    address_notes: address.notes || null,
+    address_street: address.street,
+    address_unit: address.unit || null,
+  };
+}
 
 const RATE_LIMIT_WINDOW_MINUTES = 10;
 const RATE_LIMIT_MAX_ATTEMPTS = 8;
@@ -220,6 +281,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    // Turno a domicilio: solo si el perfil público lo ofrece.
+    const wantsHomeVisit = body.modality === "domicilio";
+    const homeVisit = parseBookingHomeVisit(
+      body,
+      wantsHomeVisit ? await offersHomeVisits(admin, workspace.id) : false,
+    );
+
+    if (!homeVisit.ok) {
+      return NextResponse.json({ error: homeVisit.error }, { status: 400 });
+    }
+
+    let homeAddress = homeVisit.address;
+    let homeLocalityLabel = "";
+
+    if (homeAddress) {
+      const locality = await resolveLocality(admin, homeAddress.localityId);
+      homeAddress = { ...homeAddress, localityId: locality?.id ?? null };
+      homeLocalityLabel = locality?.label ?? "";
+    }
+
     const durationMinutes = normalizeDuration(
       body.durationMinutes,
       workspace.default_session_duration_minutes,
@@ -270,7 +351,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const patientQuery = admin
       .from("patients")
-      .select("id, phone_e164, whatsapp_consent")
+      .select(PATIENT_COLUMNS)
       .eq("workspace_id", bookingContext.workspace.id)
       .eq("document_number", documentNumber)
       .limit(1);
@@ -282,6 +363,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     let patient = (existingPatient as BookingPatient | null) ?? null;
+    // Nota del turno si el paciente ya tenía otra dirección (no se pisa).
+    let addressNote = "";
 
     if (!patient) {
       const { data: insertedPatient, error: insertPatientError } = await admin
@@ -304,8 +387,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
           workspace_id: bookingContext.workspace.id,
           whatsapp_consent: whatsappConsent,
           whatsapp_consent_at: whatsappConsent ? new Date().toISOString() : null,
+          ...(homeAddress ? addressColumns(homeAddress) : {}),
         })
-        .select("id, phone_e164, whatsapp_consent")
+        .select(PATIENT_COLUMNS)
         .single();
 
       if (insertPatientError) {
@@ -336,7 +420,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           whatsapp_consent_at: new Date().toISOString(),
         })
         .eq("id", patient.id)
-        .select("id, phone_e164, whatsapp_consent")
+        .select(PATIENT_COLUMNS)
         .single();
 
       if (updatePatientError) {
@@ -344,6 +428,31 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
 
       patient = updatedPatient as BookingPatient;
+    }
+
+    if (homeAddress && existingPatient) {
+      if (!patient.address_street?.trim()) {
+        // Sin dirección cargada: se guarda la de la reserva.
+        const { error: addressError } = await admin
+          .from("patients")
+          .update(addressColumns(homeAddress))
+          .eq("id", patient.id);
+
+        if (addressError) {
+          throw new Error("No pudimos guardar la dirección del paciente.");
+        }
+      } else if (
+        !isSameBookingAddress(
+          {
+            localityId: patient.address_locality_id,
+            street: patient.address_street,
+            unit: patient.address_unit,
+          },
+          homeAddress,
+        )
+      ) {
+        addressNote = buildBookingAddressNote(homeAddress, homeLocalityLabel);
+      }
     }
 
     const stillAvailable = await isSlotAvailable({
@@ -438,8 +547,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       duration_minutes: durationMinutes,
       insurance_member_number: insuranceMemberNumber,
       insurance_provider_id: insuranceProviderId,
-      modality: "presencial",
-      notes: "Reserva creada desde enlace público.",
+      modality: homeAddress ? "domicilio" : "presencial",
+      notes: addressNote
+        ? `Reserva creada desde enlace público.\n${addressNote}`
+        : "Reserva creada desde enlace público.",
       owner_id: bookingContext.ownerId,
       patient_id: patient.id,
       payment_type: paymentType,

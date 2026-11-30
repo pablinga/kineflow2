@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MapPin, Navigation, Route } from "lucide-react";
+import { Clock, MapPin, Navigation, Route } from "lucide-react";
 import type { Appointment } from "@/hooks/useAppointments";
 import {
   PATIENT_ADDRESS_COLUMNS,
   patientAddressFromRow,
   type PatientAddressRow,
 } from "@/hooks/usePatients";
+import { useHomeVisitTravelMinutes } from "@/hooks/useHomeVisitTravelMinutes";
 import {
   MISSING_ADDRESS_LABEL,
   buildHomeVisitRoute,
+  findTightTravelGaps,
+  formatTravelGapWarning,
   type PatientAddress,
 } from "@/lib/home-visits";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -18,6 +21,8 @@ import { getSupabaseClient } from "@/lib/supabase";
 type HomeVisitRouteCardProps = {
   appointments: Appointment[];
   isToday: boolean;
+  /** Espacio cuyo margen de traslado se usa para avisar (sin valor, no avisa). */
+  workspaceId?: string | null;
 };
 
 type AddressById = Record<string, PatientAddress>;
@@ -64,7 +69,11 @@ function usePatientAddresses(patientIds: string[]) {
  * "Recorrido de hoy" en la vista Día: turnos a domicilio en orden horario con
  * "Cómo llegar" por turno y el recorrido completo en Google Maps.
  */
-export function HomeVisitRouteCard({ appointments, isToday }: HomeVisitRouteCardProps) {
+export function HomeVisitRouteCard({
+  appointments,
+  isToday,
+  workspaceId,
+}: HomeVisitRouteCardProps) {
   const visits = useMemo(
     () =>
       appointments.filter(
@@ -73,6 +82,23 @@ export function HomeVisitRouteCard({ appointments, isToday }: HomeVisitRouteCard
     [appointments],
   );
   const addresses = usePatientAddresses(visits.map((visit) => visit.patientId));
+  const travelMinutes = useHomeVisitTravelMinutes(workspaceId);
+  // Aviso entre domicilios seguidos con menos tiempo libre que el margen,
+  // indexado por el turno de salida.
+  const tightGapByVisitId = useMemo(() => {
+    const result = new Map<string, number>();
+
+    // Por profesional: en la vista de una clínica conviven varios.
+    for (const ownerId of new Set(visits.map((visit) => visit.ownerId))) {
+      const ownVisits = visits.filter((visit) => visit.ownerId === ownerId);
+
+      for (const gap of findTightTravelGaps(ownVisits, travelMinutes)) {
+        result.set(gap.from.id, gap.gapMinutes);
+      }
+    }
+
+    return result;
+  }, [travelMinutes, visits]);
   const route = useMemo(
     () =>
       buildHomeVisitRoute(
@@ -128,6 +154,7 @@ export function HomeVisitRouteCard({ appointments, isToday }: HomeVisitRouteCard
       <ol className="mt-3 divide-y divide-slate-100">
         {rows.map((row) => {
           const notes = row.missing ? "" : row.address?.notes ?? "";
+          const tightGap = tightGapByVisitId.get(row.id);
 
           return (
             <li className="flex flex-wrap items-start gap-3 py-3" key={row.id}>
@@ -155,6 +182,12 @@ export function HomeVisitRouteCard({ appointments, isToday }: HomeVisitRouteCard
                 >
                   Cómo llegar
                 </a>
+              ) : null}
+              {tightGap !== undefined ? (
+                <p className="flex w-full items-start gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
+                  <Clock aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {formatTravelGapWarning(tightGap, travelMinutes)}
+                </p>
               ) : null}
             </li>
           );

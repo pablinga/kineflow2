@@ -31,6 +31,7 @@ import { useArtProviders } from "@/hooks/useArtProviders";
 import { type AttentionType, useAttentionTypes } from "@/hooks/useAttentionTypes";
 import { usePatients } from "@/hooks/usePatients";
 import { HomeVisitAddressHint } from "@/components/turnos/HomeVisitAddressHint";
+import { HomeVisitTravelWarning } from "@/components/turnos/HomeVisitTravelWarning";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useSubscriptionPlan } from "@/hooks/useSubscriptionPlan";
 import { useAccessLevel } from "@/hooks/useAccessLevel";
@@ -1120,6 +1121,15 @@ export default function NewAppointmentPage() {
             activePatients.find((patient) => patient.id === appointment.patientId)?.address ??
             null
           }
+        />
+      ) : null}
+      {appointment.modality === "domicilio" ? (
+        <HomeVisitTravelWarning
+          appointments={appointments}
+          durationMinutes={appointment.durationMinutes}
+          ownerId={conflictOwnerId}
+          scheduledAt={appointmentScheduledAt}
+          workspaceId={activeWorkspace?.id}
         />
       ) : null}
     </label>

@@ -10,6 +10,7 @@ import {
 } from "@/components/turnos/RepeatSeriesSection";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { HomeVisitAddressHint } from "@/components/turnos/HomeVisitAddressHint";
+import { HomeVisitTravelWarning } from "@/components/turnos/HomeVisitTravelWarning";
 import type {
   Appointment,
   NewClinicAppointmentInput,
@@ -532,6 +533,15 @@ export function ClinicBookingPanel({
                 A domicilio
               </label>
               {homeVisit ? <HomeVisitAddressHint address={patient.address} /> : null}
+              {homeVisit ? (
+                <HomeVisitTravelWarning
+                  appointments={appointments}
+                  durationMinutes={durationMinutes}
+                  ownerId={professional?.professionalId}
+                  scheduledAt={slot.start}
+                  workspaceId={workspaceId}
+                />
+              ) : null}
             </div>
           ) : null}
 

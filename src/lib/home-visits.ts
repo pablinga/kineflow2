@@ -184,3 +184,270 @@ export function buildHomeVisitRoute(visits: HomeVisitInput[]): HomeVisitRoute {
     stops,
   };
 }
+
+/* ------------------------------------------------------------------------ */
+/* Margen de traslado entre domicilios (workspaces.home_visit_travel_minutes) */
+/* ------------------------------------------------------------------------ */
+
+export const MAX_TRAVEL_MINUTES = 180;
+
+const MINUTE_MS = 60 * 1000;
+
+/** null, vacío, negativo o no numérico = 0 (sin margen); tope 180. */
+export function normalizeTravelMinutes(value: unknown) {
+  const numeric = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+
+  if (typeof numeric !== "number" || !Number.isFinite(numeric) || numeric <= 0) {
+    return 0;
+  }
+
+  return Math.min(MAX_TRAVEL_MINUTES, Math.round(numeric));
+}
+
+export type TimedVisit = {
+  durationMinutes: number;
+  isHomeVisit: boolean;
+  /** ISO. */
+  scheduledAt: string;
+};
+
+function visitRange(visit: TimedVisit) {
+  const start = new Date(visit.scheduledAt).getTime();
+  return { end: start + visit.durationMinutes * MINUTE_MS, start };
+}
+
+/**
+ * Horarios libres: un turno a domicilio ocupa además `travelMinutes` antes y
+ * después. Devuelve true si el horario [slotStart, slotEnd) cae en ese margen
+ * de algún domicilio (la superposición con el turno en sí la revisa quien
+ * llama). Es solo para sugerir horarios: la base no lo exige.
+ */
+export function overlapsHomeVisitTravel(params: {
+  appointments: TimedVisit[];
+  slotEnd: number;
+  slotStart: number;
+  travelMinutes: number;
+}) {
+  const travel = normalizeTravelMinutes(params.travelMinutes) * MINUTE_MS;
+
+  if (travel === 0) {
+    return false;
+  }
+
+  return params.appointments.some((appointment) => {
+    if (!appointment.isHomeVisit) {
+      return false;
+    }
+
+    const { end, start } = visitRange(appointment);
+
+    if (Number.isNaN(start)) {
+      return false;
+    }
+
+    return params.slotStart < end + travel && params.slotEnd > start - travel;
+  });
+}
+
+export type TravelGap<T> = {
+  from: T;
+  /** Minutos libres entre el fin de `from` y el inicio de `to` (0 si se pisan). */
+  gapMinutes: number;
+  to: T;
+};
+
+/**
+ * Domicilios consecutivos (en orden horario) con menos tiempo libre entre uno
+ * y otro que el margen configurado.
+ */
+export function findTightTravelGaps<T extends TimedVisit>(
+  visits: T[],
+  travelMinutes: number,
+): TravelGap<T>[] {
+  const travel = normalizeTravelMinutes(travelMinutes);
+
+  if (travel === 0) {
+    return [];
+  }
+
+  const sorted = visits
+    .filter((visit) => visit.isHomeVisit && !Number.isNaN(new Date(visit.scheduledAt).getTime()))
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const gaps: TravelGap<T>[] = [];
+
+  for (let index = 1; index < sorted.length; index += 1) {
+    const from = sorted[index - 1];
+    const to = sorted[index];
+    const gapMinutes = Math.max(
+      0,
+      Math.round((visitRange(to).start - visitRange(from).end) / MINUTE_MS),
+    );
+
+    if (gapMinutes < travel) {
+      gaps.push({ from, gapMinutes, to });
+    }
+  }
+
+  return gaps;
+}
+
+/**
+ * Turno nuevo a domicilio: el otro domicilio más cercano (antes o después)
+ * con menos margen que el configurado, o null. Aviso no bloqueante.
+ */
+export function findTightNeighborVisit<T extends TimedVisit>(params: {
+  durationMinutes: number;
+  others: T[];
+  scheduledAt: string;
+  travelMinutes: number;
+}): { gapMinutes: number; visit: T } | null {
+  const travel = normalizeTravelMinutes(params.travelMinutes);
+  const { end, start } = visitRange({
+    durationMinutes: params.durationMinutes,
+    isHomeVisit: true,
+    scheduledAt: params.scheduledAt,
+  });
+
+  if (travel === 0 || Number.isNaN(start)) {
+    return null;
+  }
+
+  let closest: { gapMinutes: number; visit: T } | null = null;
+
+  for (const visit of params.others) {
+    if (!visit.isHomeVisit) {
+      continue;
+    }
+
+    const range = visitRange(visit);
+
+    if (Number.isNaN(range.start)) {
+      continue;
+    }
+
+    const rawGap = range.start >= end ? range.start - end : start - range.end;
+    const gapMinutes = Math.max(0, Math.round(rawGap / MINUTE_MS));
+
+    if (gapMinutes < travel && (!closest || gapMinutes < closest.gapMinutes)) {
+      closest = { gapMinutes, visit };
+    }
+  }
+
+  return closest;
+}
+
+export function formatTravelGapWarning(gapMinutes: number, travelMinutes: number) {
+  return `Quedan ${gapMinutes} min para llegar al siguiente (configuraste ${travelMinutes}).`;
+}
+
+export function formatNewVisitTravelWarning(gapMinutes: number, travelMinutes: number) {
+  return `Este turno queda a ${gapMinutes} min de otro turno a domicilio (configuraste ${travelMinutes} min de traslado). Podés darlo igual.`;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Dirección pedida en la reserva online                                    */
+/* ------------------------------------------------------------------------ */
+
+export type BookingModality = "consultorio" | "domicilio";
+
+export type BookingHomeAddress = {
+  localityId: string | null;
+  notes: string;
+  street: string;
+  unit: string;
+};
+
+export type BookingHomeVisitResult =
+  | { address: BookingHomeAddress | null; modality: BookingModality; ok: true }
+  | { error: string; ok: false };
+
+const HTML_PATTERN = /[<>]/;
+const LOCALITY_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+function bookingText(value: unknown) {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/**
+ * Valida la modalidad y la dirección que manda el formulario público. Sin
+ * `modality: "domicilio"` es un turno en el consultorio (como siempre).
+ */
+export function parseBookingHomeVisit(
+  body: { address?: unknown; modality?: unknown },
+  offersHomeVisits: boolean,
+): BookingHomeVisitResult {
+  if (body.modality !== "domicilio") {
+    return { address: null, modality: "consultorio", ok: true };
+  }
+
+  if (!offersHomeVisits) {
+    return { error: "Este profesional no atiende a domicilio.", ok: false };
+  }
+
+  const raw = (body.address && typeof body.address === "object" ? body.address : {}) as Record<
+    string,
+    unknown
+  >;
+  const street = bookingText(raw.street);
+  const unit = bookingText(raw.unit);
+  const notes = bookingText(raw.notes);
+  const localityId = bookingText(raw.localityId);
+
+  if (!street) {
+    return { error: "Completá la calle y el número de la dirección.", ok: false };
+  }
+
+  if (
+    street.length > ADDRESS_LIMITS.street ||
+    unit.length > ADDRESS_LIMITS.unit ||
+    notes.length > ADDRESS_LIMITS.notes
+  ) {
+    return { error: "Uno de los datos de la dirección es demasiado largo.", ok: false };
+  }
+
+  if ([street, unit, notes].some((value) => HTML_PATTERN.test(value))) {
+    return { error: "La dirección no puede tener los signos < o >.", ok: false };
+  }
+
+  if (localityId && !LOCALITY_ID_PATTERN.test(localityId)) {
+    return { error: "Elegí la localidad de la lista.", ok: false };
+  }
+
+  return {
+    address: { localityId: localityId || null, notes, street, unit },
+    modality: "domicilio",
+    ok: true,
+  };
+}
+
+function comparable(value: string | null | undefined) {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** Misma calle, piso/depto y localidad (sin importar mayúsculas ni tildes). */
+export function isSameBookingAddress(
+  existing: { localityId: string | null; street: string | null; unit: string | null },
+  address: BookingHomeAddress,
+) {
+  return (
+    comparable(existing.street) === comparable(address.street) &&
+    comparable(existing.unit) === comparable(address.unit) &&
+    (existing.localityId ?? "") === (address.localityId ?? "")
+  );
+}
+
+/** Nota del turno cuando el paciente ya tenía otra dirección cargada. */
+export function buildBookingAddressNote(address: BookingHomeAddress, localityLabel: string) {
+  const parts = [
+    [address.street, address.unit].filter(Boolean).join(", "),
+    localityLabel,
+  ].filter(Boolean);
+  const notes = address.notes ? ` (${address.notes})` : "";
+
+  return `Dirección indicada en la reserva: ${parts.join(" · ")}${notes}`;
+}

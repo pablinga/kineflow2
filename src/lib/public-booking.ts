@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadArgentinaHolidayDates } from "@/lib/holidays-server";
 import { DEFAULT_SESSION_DURATION_MINUTES } from "@/lib/session-defaults";
+import { normalizeTravelMinutes, overlapsHomeVisitTravel } from "@/lib/home-visits";
 import {
   type ProfileLocality,
   type PublicProfileView,
@@ -70,6 +71,7 @@ type AvailabilityRow = {
 type AppointmentSlotRow = {
   allows_simultaneous: boolean | null;
   duration_minutes: number;
+  modality: string | null;
   scheduled_at: string;
   workspace_id: string | null;
 };
@@ -520,7 +522,7 @@ async function getBookedAppointments(
 
   const query = admin
     .from("appointments")
-    .select("scheduled_at, duration_minutes, allows_simultaneous, workspace_id")
+    .select("scheduled_at, duration_minutes, allows_simultaneous, workspace_id, modality")
     .eq("owner_id", context.ownerId)
     .in("status", ACTIVE_APPOINTMENT_STATUSES)
     .gte("scheduled_at", fromIso)
@@ -579,6 +581,27 @@ async function getWorkspaceBlockedDates(
 }
 
 /**
+ * Margen de traslado entre domicilios del espacio. Si la consulta falla (por
+ * ejemplo, la columna todavía no existe en el ambiente) no hay margen: los
+ * horarios libres siguen como antes.
+ */
+export async function getHomeVisitTravelMinutes(admin: SupabaseClient, workspaceId: string) {
+  const { data, error } = await admin
+    .from("workspaces")
+    .select("home_visit_travel_minutes")
+    .eq("id", workspaceId)
+    .maybeSingle();
+
+  if (error) {
+    return 0;
+  }
+
+  return normalizeTravelMinutes(
+    (data as { home_visit_travel_minutes: number | null } | null)?.home_visit_travel_minutes,
+  );
+}
+
+/**
  * "public": reserva online (no se reserva para hoy ni en feriados).
  * "staff": turnos que da la clínica desde el dashboard: incluye hoy (solo
  * horarios que todavía no pasaron) y feriados (la clínica decide si atiende).
@@ -603,8 +626,13 @@ export async function getFreeSlots(params: {
   holidays?: Iterable<string>;
   mode?: FreeSlotsMode;
   to: string;
+  /**
+   * Minutos de traslado que un turno a domicilio ocupa antes y después. Sin
+   * valor se lee de workspaces.home_visit_travel_minutes.
+   */
+  travelMinutes?: number;
 }) {
-  const [availability, bookedAppointments, blockedDates, holidayDates] = await Promise.all([
+  const [availability, bookedAppointments, blockedDates, holidayDates, travelMinutes] = await Promise.all([
     getAvailabilityRows(params.admin, params.context),
     getBookedAppointments(
       params.admin,
@@ -619,7 +647,16 @@ export async function getFreeSlots(params: {
       params.to,
     ),
     params.holidays ?? loadArgentinaHolidayDates(),
+    params.travelMinutes ??
+      getHomeVisitTravelMinutes(params.admin, params.context.workspace.id),
   ]);
+  const travelVisits = travelMinutes
+    ? bookedAppointments.map((appointment) => ({
+        durationMinutes: appointment.duration_minutes,
+        isHomeVisit: appointment.modality === "domicilio",
+        scheduledAt: appointment.scheduled_at,
+      }))
+    : [];
   const holidays = new Set(holidayDates);
   const fromDate = new Date(`${params.from}T00:00:00.000Z`);
   const toDate = new Date(`${params.to}T00:00:00.000Z`);
@@ -717,7 +754,18 @@ export async function getFreeSlots(params: {
                 appointment.workspace_id === params.context.workspace.id,
             ));
 
-        if (isAvailable) {
+        // Domicilios: además del turno, ocupan el margen de traslado antes y
+        // después (solo para sugerir horarios; la base no lo exige).
+        const blockedByTravel =
+          travelMinutes > 0 &&
+          overlapsHomeVisitTravel({
+            appointments: travelVisits,
+            slotEnd: endTime,
+            slotStart: startTime,
+            travelMinutes,
+          });
+
+        if (isAvailable && !blockedByTravel) {
           seenSlotKeys.add(slotKey);
           slots.push({
             date,

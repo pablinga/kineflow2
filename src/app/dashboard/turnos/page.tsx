@@ -2285,6 +2285,7 @@ function LegacyAppointmentsPage() {
             <HomeVisitRouteCard
               appointments={mobileDays[1].appointments}
               isToday={mobileDays[1].isToday}
+              workspaceId={activeWorkspace?.id}
             />
           ) : null}
 

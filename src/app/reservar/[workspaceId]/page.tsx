@@ -62,7 +62,7 @@ export default async function PublicBookingPage({ params }: PageProps) {
           <Logo />
         </div>
         {profile ? <PublicProfileHeader profile={profile} /> : null}
-        <BookingClient workspaceId={workspaceId} />
+        <BookingClient offersHomeVisits={profile?.homeVisits ?? false} workspaceId={workspaceId} />
         <PublicProfileFooter workspaceId={workspaceId} />
       </div>
       {jsonLd ? (
