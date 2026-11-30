@@ -86,8 +86,8 @@ begin
   values (v_a, v_ws, v_p, 'independent', '2027-03-10T13:45:00Z', 30, 'presencial', 'pending', 'pending', 'PARTICULAR', 0, 'Test', true);
 
   -- 6. awaiting_payment sigue ocupando (solo 'cancelled' se ignora).
-  insert into public.appointments (owner_id, workspace_id, patient_id, appointment_origin, scheduled_at, duration_minutes, modality, status, payment_status, payment_type, session_amount, reason, allows_simultaneous)
-  values (v_a, v_ws, v_p, 'independent', '2027-03-11T13:00:00Z', 60, 'presencial', 'awaiting_payment', 'pending', 'PARTICULAR', 0, 'Test', false);
+  insert into public.appointments (owner_id, workspace_id, patient_id, appointment_origin, scheduled_at, duration_minutes, modality, status, payment_status, payment_type, session_amount, reason, allows_simultaneous, deposit_status, deposit_amount, deposit_expires_at)
+  values (v_a, v_ws, v_p, 'independent', '2027-03-11T13:00:00Z', 60, 'presencial', 'awaiting_payment', 'pending', 'PARTICULAR', 0, 'Test', false, 'awaiting', 1000, now() + interval '1 hour');
   v_failed := false;
   begin
     insert into public.appointments (owner_id, workspace_id, patient_id, appointment_origin, scheduled_at, duration_minutes, modality, status, payment_status, payment_type, session_amount, reason, allows_simultaneous)
