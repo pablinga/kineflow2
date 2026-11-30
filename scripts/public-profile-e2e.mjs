@@ -4,6 +4,7 @@
 //
 //   NEXT_PUBLIC_SUPABASE_URL=http://localhost:54331 NEXT_PUBLIC_SUPABASE_ANON_KEY=fake-anon \
 //   SUPABASE_SERVICE_ROLE_KEY=fake-service NEXT_PUBLIC_APP_URL=http://localhost:3100 \
+//   ACQUISITION_EVENTS_ANY_HOST=true \
 //   npx next dev -p 3100 &
 //   npm install --no-save playwright   # o PW_CHROMIUM=/ruta/a/chrome
 //   node scripts/public-profile-e2e.mjs

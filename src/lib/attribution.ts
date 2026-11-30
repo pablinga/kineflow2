@@ -279,11 +279,11 @@ export function isValidDemoEventAttribution(attribution: Attribution) {
 }
 
 /**
- * Link del CTA de la demo a /registro conservando los UTM: los de la URL
- * actual (saneados) o, si no hay, los de la atribución guardada. Sin UTM va a
- * /registro a secas (no inventa una campaña).
+ * Link a una página propia conservando los UTM: los de la URL actual
+ * (saneados) o, si no hay, los de la atribución guardada. Sin UTM va al path a
+ * secas (no inventa una campaña).
  */
-export function buildDemoSignupHref(search: string, stored: Attribution | null) {
+export function buildUtmHref(path: string, search: string, stored: Attribution | null) {
   let current: URLSearchParams;
 
   try {
@@ -309,7 +309,45 @@ export function buildDemoSignupHref(search: string, stored: Attribution | null) 
 
   const query = params.toString();
 
-  return query ? `/registro?${query}` : "/registro";
+  return query ? `${path}?${query}` : path;
+}
+
+/** Link del CTA de la demo (y de /instalar) a /registro conservando los UTM. */
+export function buildDemoSignupHref(search: string, stored: Attribution | null) {
+  return buildUtmHref("/registro", search, stored);
+}
+
+/** Link "Ver la demo" de la landing a /demo conservando los UTM. */
+export function buildLandingDemoHref(search: string, stored: Attribution | null) {
+  return buildUtmHref(DEMO_PATH, search, stored);
+}
+
+/** Hosts de producción: solo ahí se guardan eventos de adquisición. */
+export const PRODUCTION_HOSTS = ["www.kineflow.ar", "kineflow.ar"] as const;
+
+/**
+ * ¿Se guarda un evento de adquisición recibido en este servidor? Solo en el
+ * deploy de producción (VERCEL_ENV=production) y pedido al dominio propio:
+ * QA, previews, localhost o un dominio *.vercel.app no ensucian el embudo.
+ * `allowAnyHost` (ACQUISITION_EVENTS_ANY_HOST=true) es para los scripts de
+ * prueba que corren contra un dev server.
+ */
+export function shouldRecordAcquisitionEvent(params: {
+  allowAnyHost?: string | null;
+  host: string | null;
+  vercelEnv: string | null | undefined;
+}) {
+  if (params.allowAnyHost === "true") {
+    return true;
+  }
+
+  if (params.vercelEnv !== "production" || !params.host) {
+    return false;
+  }
+
+  const host = params.host.trim().toLowerCase().replace(/:\d+$/, "");
+
+  return (PRODUCTION_HOSTS as readonly string[]).includes(host);
 }
 
 export function isAcquisitionEventType(value: unknown): value is AcquisitionEventType {

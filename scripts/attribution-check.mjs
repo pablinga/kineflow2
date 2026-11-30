@@ -6,6 +6,8 @@
 //   npm run test:attribution:qa
 // Con la app corriendo (dev server o deploy), también prueba la API de eventos:
 //   APP_URL=http://localhost:3000 npm run test:attribution:qa
+// El dev server tiene que correr con ACQUISITION_EVENTS_ANY_HOST=true: fuera
+// del deploy de producción la API de eventos no guarda nada.
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -9,6 +9,8 @@
 //   npm uninstall playwright
 // Con NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY (QA) verifica
 // además las filas demo_view en acquisition_events y las borra al final.
+// El dev server tiene que correr con ACQUISITION_EVENTS_ANY_HOST=true: fuera
+// del deploy de producción la API de eventos no guarda nada.
 import { createClient } from "@supabase/supabase-js";
 import { chromium, devices } from "playwright";
 

@@ -27,6 +27,7 @@ import {
 } from "@/lib/landing-seo";
 import { getSiteUrl } from "@/lib/site-url";
 import { PublicProfileHeader } from "@/components/booking/PublicProfileHeader";
+import { LandingDemoLink } from "@/components/landing/LandingDemoLink";
 import { LandingTestimonials } from "@/components/landing/LandingTestimonials";
 import type { PublicProfileView } from "@/lib/public-profile";
 import {
@@ -166,7 +167,7 @@ export default async function Home({
               Agenda con reservas online, evoluciones, cobros y recordatorios
               por WhatsApp. Para kinesiólogos independientes y consultorios.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               {showAuthLinks ? (
                 <LinkButton
                   className="px-8 py-4 text-base sm:text-lg"
@@ -185,6 +186,7 @@ export default async function Home({
                   <ArrowRight className="h-4 w-4" />
                 </LinkButton>
               )}
+              <LandingDemoLink placement="hero" />
               <LinkButton href="#planes" variant="secondary">
                 Ver plan
               </LinkButton>
@@ -722,6 +724,10 @@ export default async function Home({
                 Sin tarjeta de crédito
               </p>
             ) : null}
+            <p className="mt-2 text-sm text-slate-600">
+              ¿Querés verlo antes de crear la cuenta?
+            </p>
+            <LandingDemoLink placement="final" />
           </div>
         </div>
       </section>

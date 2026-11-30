@@ -90,6 +90,8 @@ export function buildLlmsTxt(input: LlmsTxtInput) {
     "",
     `- [Inicio](${site}/): presentación, funciones y planes`,
     `- [Crear cuenta](${site}/registro): registro de profesionales y clínicas`,
+    `- [Demo](${site}/demo): agenda y pacientes con datos de ejemplo, sin crear cuenta`,
+    `- [Cómo instalar KineFlow](${site}/instalar): pasos para instalarla en el celular desde el navegador`,
     `- [Términos y condiciones](${site}/terminos-y-condiciones)`,
     `- [Política de privacidad](${site}/politica-de-privacidad)`,
     `- [Suscripciones, cancelaciones y reembolsos](${site}/suscripciones-cancelaciones-y-reembolsos)`,
