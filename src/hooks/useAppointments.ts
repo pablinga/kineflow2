@@ -41,6 +41,8 @@ export type Appointment = {
   /** Estado tal como está en la base (para poder deshacer un cambio). */
   rawStatus: AppointmentStatusCode;
   modality: string;
+  /** Turno a domicilio (modality = 'domicilio'). */
+  isHomeVisit: boolean;
   duration: string;
   origin: AppointmentOrigin;
   clinicId: string | null;
@@ -253,6 +255,7 @@ function mapAppointment(row: AppointmentRow): Appointment {
     status: appointmentStatusLabels[row.status],
     rawStatus: row.status,
     modality: modalityLabels[row.modality],
+    isHomeVisit: row.modality === "domicilio",
     duration: `${row.duration_minutes} min`,
     origin,
     clinicId: row.clinic_id,

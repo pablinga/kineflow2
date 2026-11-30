@@ -30,6 +30,7 @@ import { useInsuranceProviders } from "@/hooks/useInsuranceProviders";
 import { useArtProviders } from "@/hooks/useArtProviders";
 import { type AttentionType, useAttentionTypes } from "@/hooks/useAttentionTypes";
 import { usePatients } from "@/hooks/usePatients";
+import { HomeVisitAddressHint } from "@/components/turnos/HomeVisitAddressHint";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useSubscriptionPlan } from "@/hooks/useSubscriptionPlan";
 import { useAccessLevel } from "@/hooks/useAccessLevel";
@@ -1110,9 +1111,17 @@ export default function NewAppointmentPage() {
         value={appointment.modality}
       >
         <option value="presencial">Presencial</option>
-        <option value="domicilio">Domicilio</option>
+        <option value="domicilio">A domicilio</option>
         <option value="virtual">Virtual</option>
       </select>
+      {appointment.modality === "domicilio" && appointment.patientId ? (
+        <HomeVisitAddressHint
+          address={
+            activePatients.find((patient) => patient.id === appointment.patientId)?.address ??
+            null
+          }
+        />
+      ) : null}
     </label>
   );
   const costField = (

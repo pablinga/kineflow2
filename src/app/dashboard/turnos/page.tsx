@@ -27,6 +27,8 @@ import { FieldLabel } from "@/components/ui/FieldLabel";
 import { UndoToast } from "@/components/ui/UndoToast";
 import { AppointmentPaymentModal } from "@/components/turnos/AppointmentPaymentModal";
 import { AgendaAppointmentRow } from "@/components/turnos/AgendaAppointmentRow";
+import { HomeVisitChip } from "@/components/turnos/HomeVisitChip";
+import { HomeVisitRouteCard } from "@/components/turnos/HomeVisitRouteCard";
 import { AgendaWeekStrip } from "@/components/turnos/AgendaWeekStrip";
 import { SignaturePad } from "@/components/turnos/SignaturePad";
 import {
@@ -1507,6 +1509,7 @@ function LegacyAppointmentsPage() {
           >
             {appointment.originLabel}
           </span>
+          {appointment.isHomeVisit ? <HomeVisitChip /> : null}
           {(() => {
             const { capacity, isClinic } = getAppointmentWorkspace(appointment);
 
@@ -2272,6 +2275,13 @@ function LegacyAppointmentsPage() {
 
           {view === "month" ? renderMonthView() : null}
           {view === "week" ? renderWeekView() : null}
+
+          {view === "day" && mobileDays[1] ? (
+            <HomeVisitRouteCard
+              appointments={mobileDays[1].appointments}
+              isToday={mobileDays[1].isToday}
+            />
+          ) : null}
 
           {view === "day" ? (
             <section className="-mx-4 border-y border-ocean-100 bg-white sm:-mx-6 lg:hidden">

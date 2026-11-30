@@ -14,6 +14,8 @@ type LocalityOption = {
 };
 
 type LocalityPickerProps = {
+  /** Texto accesible del botón para borrar la elección. */
+  clearLabel?: string;
   disabled?: boolean;
   onChange: (locality: SelectedLocality | null) => void;
   value: SelectedLocality | null;
@@ -25,7 +27,12 @@ const MIN_CHARS = 3;
  * Ciudad del perfil: se elige del maestro de localidades (Georef/INDEC) con
  * sugerencias desde 3 letras; no se puede guardar un texto libre.
  */
-export function LocalityPicker({ disabled = false, onChange, value }: LocalityPickerProps) {
+export function LocalityPicker({
+  clearLabel = "Cambiar ciudad",
+  disabled = false,
+  onChange,
+  value,
+}: LocalityPickerProps) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -85,7 +92,7 @@ export function LocalityPicker({ disabled = false, onChange, value }: LocalityPi
         </span>
         {!disabled ? (
           <button
-            aria-label="Cambiar ciudad"
+            aria-label={clearLabel}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-white"
             onClick={() => onChange(null)}
             type="button"

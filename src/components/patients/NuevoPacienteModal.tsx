@@ -9,12 +9,17 @@ import {
 } from "react";
 import { Plus, X } from "lucide-react";
 import { EvaluationFields } from "@/components/evaluations/EvaluationFields";
+import { PatientAddressFields } from "@/components/patients/PatientAddressFields";
 import { PatientInsuranceFields } from "@/components/patients/PatientInsuranceFields";
 import { FieldLabel } from "@/components/ui/FieldLabel";
 import { WhatsAppConsentField } from "@/components/patients/WhatsAppConsentField";
 import type { InsuranceProvider } from "@/hooks/useInsuranceProviders";
 import type { NewEvaluationInput } from "@/hooks/usePatientEvaluations";
-import { PATIENT_SEX_OPTIONS, type NewPatientInput } from "@/hooks/usePatients";
+import {
+  PATIENT_SEX_OPTIONS,
+  type NewPatientInput,
+  type PatientAddressInput,
+} from "@/hooks/usePatients";
 
 type NuevoPacienteModalProps = {
   assignedProfessionalSelect: ReactNode;
@@ -29,6 +34,7 @@ type NuevoPacienteModalProps = {
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onToggleInitialEvaluation: (value: boolean) => void;
+  onUpdateAddress: (address: PatientAddressInput) => void;
   onUpdateField: (field: keyof NewPatientInput, value: string) => void;
   onUpdateInitialEvaluationField: <Field extends keyof NewEvaluationInput>(
     field: Field,
@@ -58,6 +64,7 @@ export function NuevoPacienteModal({
   onClose,
   onSubmit,
   onToggleInitialEvaluation,
+  onUpdateAddress,
   onUpdateField,
   onUpdateInitialEvaluationField,
   saving,
@@ -282,6 +289,7 @@ export function NuevoPacienteModal({
               value={newPatient.occupation ?? ""}
             />
           </label>
+          <PatientAddressFields onChange={onUpdateAddress} value={newPatient.address} />
           <label className="block md:col-span-2">
             <FieldLabel required>
               Motivo de consulta / diagnóstico inicial
