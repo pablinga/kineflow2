@@ -43,7 +43,7 @@ export type MedicalOrderFormInput = {
   treatmentId: string;
 };
 
-type MedicalOrderRow = {
+export type MedicalOrderRow = {
   art_provider_id: string | null;
   art_providers: { name: string } | Array<{ name: string }> | null;
   authorized_sessions: number;
@@ -74,7 +74,7 @@ type OrderAppointmentRow = {
   status: string;
 };
 
-const ORDER_COLUMNS =
+export const ORDER_COLUMNS =
   "id, patient_id, coverage_type, insurance_provider_id, art_provider_id, order_number, prescriber_name, prescriber_license, diagnosis, authorized_sessions, issued_on, expires_on, treatment_id, file_path, file_name, notes, insurance_providers(name), art_providers(name)";
 const APPOINTMENT_COLUMNS =
   "id, patient_id, scheduled_at, status, payment_type, insurance_provider_id, art_provider_id";
@@ -83,7 +83,7 @@ function relationName(value: MedicalOrderRow["insurance_providers"]) {
   return (Array.isArray(value) ? value[0]?.name : value?.name) ?? "";
 }
 
-function mapOrder(row: MedicalOrderRow): MedicalOrder {
+export function mapOrder(row: MedicalOrderRow): MedicalOrder {
   const providerId =
     row.coverage_type === "ART" ? row.art_provider_id : row.insurance_provider_id;
 

@@ -11,6 +11,8 @@ export type ArtProvider = {
   name: string;
   /** Precio por sesión; null = sin precio cargado. */
   sessionPrice: number | null;
+  /** Coseguro por sesión que paga el paciente; null = sin coseguro. */
+  copayAmount: number | null;
 };
 
 type ArtProviderRow = {
@@ -18,6 +20,7 @@ type ArtProviderRow = {
   id: string;
   name: string;
   session_price: number | string | null;
+  copay_amount: number | string | null;
 };
 
 function mapArtProvider(row: ArtProviderRow): ArtProvider {
@@ -27,6 +30,10 @@ function mapArtProvider(row: ArtProviderRow): ArtProvider {
     name: row.name,
     // numeric de Postgres puede llegar como string.
     sessionPrice: row.session_price === null ? null : Number(row.session_price),
+    copayAmount:
+      row.copay_amount === null || row.copay_amount === undefined
+        ? null
+        : Number(row.copay_amount),
   };
 }
 
@@ -53,7 +60,7 @@ export function useArtProviders() {
       const supabase = getSupabaseClient();
       const { data, error: queryError } = await supabase
         .from("art_providers")
-        .select("id, name, active, session_price")
+        .select("id, name, active, session_price, copay_amount")
         .eq("workspace_id", activeWorkspace.id)
         .order("name", { ascending: true });
 
@@ -78,7 +85,11 @@ export function useArtProviders() {
     loadProviders();
   }, [loadProviders]);
 
-  async function addProvider(name: string, sessionPrice: number | null = null) {
+  async function addProvider(
+    name: string,
+    sessionPrice: number | null = null,
+    copayAmount: number | null = null,
+  ) {
     const normalizedName = name.trim();
 
     if (!activeWorkspace?.id || !normalizedName) {
@@ -92,6 +103,7 @@ export function useArtProviders() {
         active: true,
         name: normalizedName,
         session_price: sessionPrice,
+        copay_amount: copayAmount,
         workspace_id: activeWorkspace.id,
       });
 
@@ -115,6 +127,9 @@ export function useArtProviders() {
         ...(input.active !== undefined ? { active: input.active } : {}),
         ...(input.sessionPrice !== undefined
           ? { session_price: input.sessionPrice }
+          : {}),
+        ...(input.copayAmount !== undefined
+          ? { copay_amount: input.copayAmount }
           : {}),
       })
       .eq("workspace_id", activeWorkspace.id)

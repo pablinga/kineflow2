@@ -119,6 +119,8 @@ export function buildDemoAppointments(now: Date): Appointment[] {
     return {
       allowsSimultaneous: false,
       amount: definition.amount,
+      copayAmount: null,
+      patientAmount: definition.paymentType === "PARTICULAR" ? definition.amount : 0,
       artProviderId: null,
       attentionTypeId: null,
       attentionTypeName: definition.attentionTypeName,

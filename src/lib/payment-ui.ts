@@ -1,4 +1,5 @@
 import type { Appointment } from "@/hooks/useAppointments";
+import { isPatientChargeable } from "@/lib/coverage-billing";
 import { formatCurrency } from "@/lib/format";
 
 export const paymentStatusStyles: Record<string, string> = {
@@ -16,12 +17,14 @@ export function getPaymentDate(appointment: Appointment) {
     : new Date(appointment.scheduledAt);
 }
 
-// Solo los turnos particulares los cobra el paciente; los de obra social o
-// ART no piden cobro ni ofrecen "Registrar cobro".
+// El paciente paga los turnos particulares y, si la obra social o ART tiene
+// coseguro, el coseguro. Sin coseguro, los de cobertura no piden cobro ni
+// ofrecen "Registrar cobro".
 export function isPatientPaidAppointment(appointment: {
+  copayAmount?: number | null;
   paymentType?: Appointment["paymentType"] | null;
 }) {
-  return (appointment.paymentType ?? "PARTICULAR") === "PARTICULAR";
+  return isPatientChargeable(appointment);
 }
 
 export function getCoverageLabel(appointment: {
@@ -34,7 +37,7 @@ export function isAttendedPendingPayment(appointment: Appointment) {
   return (
     appointment.status === "Asistió" &&
     appointment.paymentStatus === "pending" &&
-    appointment.amount > 0 &&
+    appointment.patientAmount > 0 &&
     isPatientPaidAppointment(appointment)
   );
 }

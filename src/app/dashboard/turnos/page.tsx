@@ -1573,9 +1573,14 @@ function LegacyAppointmentsPage() {
                     : appointment.paymentStatusLabel}
                 </span>
               ) : null}
+              {appointment.paymentType !== "PARTICULAR" ? (
+                <span className="w-fit rounded-full bg-sky-50 px-2 py-1 text-xs lg:text-[0.62rem] font-semibold text-sky-800 ring-1 ring-sky-200">
+                  {getCoverageLabel(appointment)} · coseguro
+                </span>
+              ) : null}
               {canSeeAmounts ? (
                 <span className="w-fit rounded-full bg-slate-100 px-2 py-1 text-xs lg:text-[0.62rem] font-semibold text-slate-600">
-                  {formatSessionAmount(appointment.amount)}
+                  {formatSessionAmount(appointment.patientAmount)}
                 </span>
               ) : null}
             </>
