@@ -10,6 +10,11 @@ import {
   type PatientEvaluation,
 } from "@/hooks/usePatientEvaluations";
 import type { PatientSex } from "@/hooks/usePatients";
+import {
+  CLINICAL_RECORD_LOCKED_TEXT,
+  formatLockDeadline,
+  isClinicalRecordLocked,
+} from "@/lib/clinical-record-lock";
 import { getFriendlyErrorMessage } from "@/lib/error-messages";
 
 type EvaluationListProps = {
@@ -64,6 +69,8 @@ function StudyFiles({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Pasadas 24 h solo se pueden agregar archivos (la base rechaza quitarlos).
+  const locked = isClinicalRecordLocked(evaluation.createdAt);
 
   if (evaluation.studyFiles.length === 0 && !canManage) {
     return null;
@@ -115,7 +122,7 @@ function StudyFiles({
                   <FileText className="h-4 w-4 shrink-0" />
                   <span className="truncate">{file.name}</span>
                 </button>
-                {canManage ? (
+                {canManage && !locked ? (
                   <button
                     aria-label={`Eliminar ${file.name}`}
                     className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
@@ -157,6 +164,13 @@ function StudyFiles({
               type="file"
             />
           </label>
+        ) : null}
+        {canManage && evaluation.studyFiles.length > 0 ? (
+          <p className="mt-1 text-xs text-slate-500">
+            {locked
+              ? `${CLINICAL_RECORD_LOCKED_TEXT} Podés sumar archivos, no quitarlos.`
+              : `Podés quitar archivos hasta el ${formatLockDeadline(evaluation.createdAt)}.`}
+          </p>
         ) : null}
         {error ? <p className="mt-1 text-sm font-semibold text-red-700">{error}</p> : null}
       </dd>

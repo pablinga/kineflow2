@@ -49,6 +49,8 @@ export type EvaluationClinicalHistory = {
 export type PatientEvaluation = EvaluationClinicalHistory & {
   /** Claves de `src/lib/body-zones.ts`; vacío en las evaluaciones anteriores al mapa. */
   bodyZones: string[];
+  /** Instante de creación: pasadas 24 h la evaluación queda cerrada (`clinical-record-lock.ts`). */
+  createdAt: string;
   date: string;
   /** Solo evaluaciones anteriores al 2026-11-03 (reemplazado por evaluación funcional). */
   examFindings: string;
@@ -160,6 +162,7 @@ type EvaluationRow = {
   surgical_history: string | null;
   usual_medication: string | null;
   workspace_id: string;
+  created_at: string;
   evaluated_at: string;
   exam_findings: string | null;
   goals: string | null;
@@ -193,7 +196,7 @@ function normalizeStudyFiles(value: unknown): EvaluationStudyFile[] {
 }
 
 const EVALUATION_COLUMNS =
-  "id, patient_id, workspace_id, owner_id, evaluated_at, pain_level, pain_location, body_zones, onset, medical_diagnosis, exam_findings, kinesic_diagnosis, goals, suggested_sessions, clinical_history, surgical_history, usual_medication, physical_activity, complementary_studies, anamnesis, functional_static, functional_dynamic, initial_treatment, study_files";
+  "id, patient_id, workspace_id, owner_id, evaluated_at, pain_level, pain_location, body_zones, onset, medical_diagnosis, exam_findings, kinesic_diagnosis, goals, suggested_sessions, clinical_history, surgical_history, usual_medication, physical_activity, complementary_studies, anamnesis, functional_static, functional_dynamic, initial_treatment, study_files, created_at";
 
 function mapEvaluation(row: EvaluationRow): PatientEvaluation {
   return {
@@ -201,6 +204,7 @@ function mapEvaluation(row: EvaluationRow): PatientEvaluation {
     bodyZones: normalizeBodyZones(row.body_zones ?? []),
     clinicalHistory: row.clinical_history ?? "",
     complementaryStudies: row.complementary_studies ?? "",
+    createdAt: row.created_at,
     functionalDynamic: row.functional_dynamic ?? "",
     functionalStatic: row.functional_static ?? "",
     initialTreatment: row.initial_treatment ?? "",

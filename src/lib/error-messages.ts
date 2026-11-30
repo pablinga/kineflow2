@@ -8,6 +8,10 @@ const knownErrorMessages: Array<[RegExp, string]> = [
   [/invalid login credentials/i, "El email o la contraseña no son correctos."],
   [/email not confirmed/i, "Todavía falta confirmar tu email."],
   // Cuentas de recepción dadas de baja por la clínica (ver /api/reception-members).
+  // Historia clínica inalterable (202612010080_clinical_record_integrity.sql).
+  [/evoluci[oó]n tiene m[aá]s de 24 h/i, "La evolución tiene más de 24 h y ya no se puede modificar. Podés registrar una nueva con la aclaración."],
+  [/evaluaci[oó]n tiene m[aá]s de 24 h/i, "La evaluación tiene más de 24 h y ya no se puede modificar. Podés registrar una nueva con la aclaración."],
+  [/historia cl[ií]nica de m[aá]s de 24 h/i, "Este paciente tiene historia clínica de más de 24 h y no se puede borrar. Dalo de baja (inactivo) en su lugar."],
   [/user is banned/i, "Tu acceso a la clínica está desactivado. Contactá al administrador."],
   [/user already registered/i, "Ya existe una cuenta registrada con este email."],
   [/password should be at least \d+ characters/i, "La contraseña es demasiado corta. Usá al menos 8 caracteres, con letras y números."],
