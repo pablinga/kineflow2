@@ -6,6 +6,8 @@
 //   set -a; source .env.qa.local; set +a
 //   APP_URL=http://localhost:3000 node scripts/attribution-e2e.mjs
 //   npm uninstall playwright
+// El dev server tiene que correr con ACQUISITION_EVENTS_ANY_HOST=true: fuera
+// del deploy de producción la API de eventos no guarda nada.
 // Supabase rechaza emails @example.com en el registro público y un email real
 // recibiría el mail de confirmación. Por eso el pedido de signUp que arma el
 // formulario se intercepta: se verifica que lleve la atribución y el usuario se

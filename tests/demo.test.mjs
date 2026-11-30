@@ -3,6 +3,8 @@ import fs from "node:fs";
 import {
   buildDemoEventAttribution,
   buildDemoSignupHref,
+  buildLandingDemoHref,
+  shouldRecordAcquisitionEvent,
   isAcquisitionEventType,
   isValidDemoEventAttribution,
   sanitizeAttribution,
@@ -49,6 +51,41 @@ test("CTA: sin UTM en la URL usa la atribución guardada", () => {
 test("CTA: la URL gana sobre la guardada y sin nada va a /registro", () => {
   assert.equal(buildDemoSignupHref("?utm_source=qr", stored), "/registro?utm_source=qr");
   assert.equal(buildDemoSignupHref("", null), "/registro");
+});
+
+test("landing → demo: conserva los UTM de la URL o los guardados", () => {
+  assert.equal(
+    buildLandingDemoHref("?utm_source=instagram&utm_medium=bio&utm_campaign=bio", null),
+    "/demo?utm_source=instagram&utm_medium=bio&utm_campaign=bio",
+  );
+  assert.equal(
+    buildLandingDemoHref("", stored),
+    "/demo?utm_source=instagram&utm_medium=social&utm_campaign=octubre",
+  );
+  assert.equal(buildLandingDemoHref("?utm_content=sin_fuente", null), "/demo");
+  assert.equal(buildLandingDemoHref("?utm_source=mail&utm_content=juan@mail.com", null), "/demo?utm_source=mail");
+});
+
+test("eventos de adquisición: solo producción y dominio propio", () => {
+  const prod = { host: "www.kineflow.ar", vercelEnv: "production" };
+  assert.equal(shouldRecordAcquisitionEvent(prod), true);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "kineflow.ar" }), true);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "WWW.KineFlow.ar:443" }), true);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, vercelEnv: "preview" }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, vercelEnv: undefined }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "qa.kineflow.ar" }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "kineflow2-abc.vercel.app" }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "localhost:3000" }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: null }), false);
+  assert.equal(shouldRecordAcquisitionEvent({ ...prod, host: "www.kineflow.ar.evil.com" }), false);
+  assert.equal(
+    shouldRecordAcquisitionEvent({ allowAnyHost: "true", host: "localhost:3000", vercelEnv: undefined }),
+    true,
+  );
+  assert.equal(
+    shouldRecordAcquisitionEvent({ allowAnyHost: "1", host: "localhost:3000", vercelEnv: undefined }),
+    false,
+  );
 });
 
 test("demo_view: tipo válido y atribución propia o la de la campaña", () => {

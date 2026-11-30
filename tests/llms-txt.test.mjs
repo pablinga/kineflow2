@@ -28,6 +28,8 @@ test("estructura de llms.txt: título, resumen, secciones y links absolutos", ()
   assert.ok(text.includes("- Reservas online: Tus pacientes reservan solos."));
   assert.ok(text.includes("- KineFlow - Particular ($ 20.000/mes, Pacientes ilimitados): Para independientes. Incluye: Pacientes ilimitados; Agenda."));
   assert.ok(text.includes("- [Crear cuenta](https://www.kineflow.ar/registro)"));
+  assert.ok(text.includes("- [Demo](https://www.kineflow.ar/demo)"));
+  assert.ok(text.includes("- [Cómo instalar KineFlow](https://www.kineflow.ar/instalar)"));
   assert.ok(!text.includes("## Profesionales"), "sin perfiles no hay sección");
   assert.ok(text.endsWith("\n"));
 });

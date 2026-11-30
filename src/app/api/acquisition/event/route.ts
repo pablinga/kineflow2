@@ -6,6 +6,7 @@ import {
   isValidProfileEventAttribution,
   isVisitorId,
   sanitizeAttribution,
+  shouldRecordAcquisitionEvent,
 } from "@/lib/attribution";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
 
@@ -17,6 +18,11 @@ import { getSupabaseAdminClient } from "@/lib/supabase-server";
  * vez por visitante, tipo de evento y atribución (índice único en la base).
  * signup_completed no pasa por acá: lo registra el trigger del alta en
  * user_attribution.
+ *
+ * Solo se guardan los eventos del deploy de producción pedidos a
+ * www.kineflow.ar / kineflow.ar (shouldRecordAcquisitionEvent): QA, previews y
+ * localhost responden 202 sin guardar nada. Para los scripts de prueba contra
+ * un dev server: ACQUISITION_EVENTS_ANY_HOST=true.
  */
 
 const LOG_PREFIX = "[acquisition:event]";
@@ -39,6 +45,16 @@ export async function POST(request: NextRequest) {
 
   if (body.eventType === "demo_view" && !isValidDemoEventAttribution(attribution)) {
     return NextResponse.json({ error: "Evento inválido." }, { status: 400 });
+  }
+
+  const record = shouldRecordAcquisitionEvent({
+    allowAnyHost: process.env.ACQUISITION_EVENTS_ANY_HOST,
+    host: request.headers.get("x-forwarded-host") ?? request.headers.get("host"),
+    vercelEnv: process.env.VERCEL_ENV,
+  });
+
+  if (!record) {
+    return NextResponse.json({ ok: false, skipped: true }, { status: 202 });
   }
 
   const admin = getSupabaseAdminClient();
