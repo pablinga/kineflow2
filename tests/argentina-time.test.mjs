@@ -2,8 +2,23 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
+  addDaysToDateValue,
   argentinaDateTimeToIso,
+  calendarDateToValue,
+  dateValueToCalendarDate,
+  formatArgentinaDate,
   formatArgentinaTime,
+  getArgentinaCalendarDate,
+  getArgentinaDateKey,
+  getArgentinaDayRange,
+  getArgentinaHour,
+  getArgentinaMinutesOfDay,
+  getArgentinaMonthRange,
+  getArgentinaTodayCalendarDate,
+  getArgentinaWeekRange,
+  getMonthStartDateValue,
+  getNextMonthStartDateValue,
+  getWeekStartDateValue,
   getArgentinaDateTimeParts,
   toArgentinaDateValue,
   tryArgentinaDateTimeToIso,
@@ -73,6 +88,70 @@ test("ida y vuelta sin corrimiento todo el año", () => {
       assert.equal(parts.time, time);
     }
   }
+});
+
+test("clave de día de Argentina de un ISO", () => {
+  // 23:30 de Argentina del 30/11 ya es 1/12 en UTC y en Tokio.
+  assert.equal(getArgentinaDateKey("2026-12-01T02:30:00.000Z"), "2026-11-30");
+  assert.equal(getArgentinaDateKey("2026-12-01T03:00:00.000Z"), "2026-12-01");
+  assert.equal(getArgentinaDateKey(new Date("2026-11-30T03:00:00Z")), "2026-11-30");
+  assert.equal(getArgentinaDateKey(Date.parse("2026-11-30T02:59:59Z")), "2026-11-29");
+  assert.equal(toArgentinaDateValue("2026-12-01T02:30:00.000Z"), "2026-11-30");
+});
+
+test("minutos y hora desde la medianoche de Argentina", () => {
+  assert.equal(getArgentinaMinutesOfDay("2026-11-30T10:45:00Z"), 7 * 60 + 45);
+  assert.equal(getArgentinaMinutesOfDay("2026-12-01T00:15:00Z"), 21 * 60 + 15);
+  assert.equal(getArgentinaMinutesOfDay("2026-11-30T03:00:00Z"), 0);
+  assert.equal(getArgentinaHour("2026-11-30T10:45:00Z"), 7);
+  assert.equal(getArgentinaHour("2026-12-01T02:59:00Z"), 23);
+});
+
+test("aritmética de fechas YYYY-MM-DD (semana lunes a domingo, mes)", () => {
+  assert.equal(addDaysToDateValue("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDaysToDateValue("2026-03-01", -1), "2026-02-28");
+  assert.equal(addDaysToDateValue("2028-02-28", 1), "2028-02-29");
+  assert.equal(getWeekStartDateValue("2026-11-30"), "2026-11-30"); // lunes
+  assert.equal(getWeekStartDateValue("2026-12-06"), "2026-11-30"); // domingo
+  assert.equal(getWeekStartDateValue("2026-11-28"), "2026-11-23"); // sábado
+  assert.equal(getWeekStartDateValue("2027-01-01"), "2026-12-28");
+  assert.equal(getMonthStartDateValue("2026-11-30"), "2026-11-01");
+  assert.equal(getNextMonthStartDateValue("2026-12-15"), "2027-01-01");
+});
+
+test("desde/hasta de día, semana y mes en hora de Argentina", () => {
+  assert.deepEqual(getArgentinaDayRange("2026-11-30"), {
+    from: "2026-11-30T03:00:00.000Z",
+    to: "2026-12-01T03:00:00.000Z",
+  });
+  assert.deepEqual(getArgentinaWeekRange("2026-12-03"), {
+    from: "2026-11-30T03:00:00.000Z",
+    to: "2026-12-07T03:00:00.000Z",
+  });
+  assert.deepEqual(getArgentinaMonthRange("2026-12-31"), {
+    from: "2026-12-01T03:00:00.000Z",
+    to: "2027-01-01T03:00:00.000Z",
+  });
+  // Un turno a las 23:30 del último día del mes entra en ese mes.
+  const lateTurn = argentinaDateTimeToIso("2026-11-30", "23:30");
+  const november = getArgentinaMonthRange("2026-11-10");
+  assert.ok(lateTurn >= november.from && lateTurn < november.to);
+});
+
+test("fechas de calendario de la agenda (medianoche local con el día de Argentina)", () => {
+  const day = dateValueToCalendarDate("2026-11-30");
+  assert.equal(day.getFullYear(), 2026);
+  assert.equal(day.getMonth(), 10);
+  assert.equal(day.getDate(), 30);
+  assert.equal(day.getDay(), 1); // lunes, en cualquier zona
+  assert.equal(calendarDateToValue(day), "2026-11-30");
+  // 00:30 UTC del 1/12 = 21:30 del 30/11 en Argentina.
+  assert.equal(calendarDateToValue(getArgentinaCalendarDate("2026-12-01T00:30:00Z")), "2026-11-30");
+  assert.equal(
+    calendarDateToValue(getArgentinaTodayCalendarDate(new Date("2026-12-01T02:00:00Z"))),
+    "2026-11-30",
+  );
+  assert.equal(formatArgentinaDate("2026-12-01T02:00:00Z"), "30/11/2026");
 });
 
 // Las mismas pruebas con el proceso en otras zonas: el resultado no puede

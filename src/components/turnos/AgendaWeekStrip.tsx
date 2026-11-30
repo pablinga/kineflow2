@@ -1,21 +1,24 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { calendarDateToValue, getArgentinaTodayCalendarDate } from "@/lib/dates";
 
 type AgendaWeekStripProps = {
-  /** Días visibles (los 7 de la semana). */
+  /** Días visibles (los 7 de la semana), como fechas de calendario. */
   days: Date[];
-  /** `toDateString()` de los días que tienen turnos (muestran un punto). */
+  /** "YYYY-MM-DD" de los días que tienen turnos (muestran un punto). */
   daysWithAppointments: Set<string>;
   onNextWeek: () => void;
   onPreviousWeek: () => void;
   onSelectDay: (day: Date) => void;
   selectedDate: Date;
+  /** Día de hoy como fecha de calendario; por defecto, hoy en Argentina. */
+  today?: Date;
 };
 
 const iconButtonClass =
   "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-600 transition-colors duration-150 ease-out active:bg-ocean-100";
 
 function sameDay(left: Date, right: Date) {
-  return left.toDateString() === right.toDateString();
+  return calendarDateToValue(left) === calendarDateToValue(right);
 }
 
 /** Tira de días de la semana de la vista Día (celular), con flechas de semana. */
@@ -26,8 +29,8 @@ export function AgendaWeekStrip({
   onPreviousWeek,
   onSelectDay,
   selectedDate,
+  today = getArgentinaTodayCalendarDate(),
 }: AgendaWeekStripProps) {
-  const today = new Date();
 
   return (
     <div className="mt-3 flex items-center gap-0.5">
@@ -43,7 +46,7 @@ export function AgendaWeekStrip({
         {days.map((day) => {
           const selected = sameDay(day, selectedDate);
           const isToday = sameDay(day, today);
-          const hasAppointments = daysWithAppointments.has(day.toDateString());
+          const hasAppointments = daysWithAppointments.has(calendarDateToValue(day));
 
           return (
             <button

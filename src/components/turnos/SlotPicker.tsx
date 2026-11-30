@@ -1,5 +1,6 @@
 "use client";
 
+import { toArgentinaDateValue } from "@/lib/dates";
 import { useMemo } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 
@@ -77,7 +78,7 @@ export function SlotPicker({
   weekStart,
 }: SlotPickerProps) {
   const weekEnd = shiftDateValue(weekStart, 6);
-  const currentWeekStart = getMondayOfWeek(toDateValue(new Date()));
+  const currentWeekStart = getMondayOfWeek(toArgentinaDateValue());
   const canGoBack = weekStart > currentWeekStart;
   const holidaySet = useMemo(() => new Set(holidays), [holidays]);
   const groupedSlots = useMemo(

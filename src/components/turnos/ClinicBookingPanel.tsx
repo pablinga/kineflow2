@@ -1,5 +1,6 @@
 "use client";
 
+import { formatArgentinaDate } from "@/lib/dates";
 import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { CalendarClock, MessageCircle, Search, UserPlus, X } from "lucide-react";
@@ -57,9 +58,7 @@ function capitalizeFirst(value: string) {
 }
 
 function formatUpcoming(appointment: Appointment) {
-  const date = new Date(appointment.scheduledAt);
-
-  return `${date.toLocaleDateString("es-AR", {
+  return `${formatArgentinaDate(appointment.scheduledAt, {
     day: "numeric",
     month: "short",
     weekday: "short",

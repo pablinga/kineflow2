@@ -1,5 +1,6 @@
 "use client";
 
+import { formatArgentinaTime } from "@/lib/dates";
 import { useCallback, useEffect, useState } from "react";
 import { useActiveWorkspace } from "@/hooks/useActiveWorkspace";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
@@ -113,13 +114,9 @@ function mapReportRow(
   return {
     amount: Number(row.session_amount ?? 0),
     appointmentId: row.id,
-    date: formatDate(new Date(row.scheduled_at)),
+    date: formatDate(row.scheduled_at),
     // Mismo formato que la agenda (useAppointments).
-    time: new Date(row.scheduled_at).toLocaleTimeString("es-AR", {
-      hour: "2-digit",
-      hour12: false,
-      minute: "2-digit",
-    }),
+    time: formatArgentinaTime(row.scheduled_at),
     memberNumber: row.insurance_member_number ?? "",
     patient: getPatient(row.patients)?.full_name ?? "Paciente",
     paymentType: paymentTypeLabels[row.payment_type],

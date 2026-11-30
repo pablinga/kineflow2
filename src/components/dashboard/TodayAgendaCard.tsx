@@ -25,6 +25,11 @@ import {
   isAppointmentInProgress,
   pickTodayAppointments,
 } from "@/lib/dashboard-home";
+import {
+  getArgentinaDateKey,
+  getArgentinaDayRange,
+  toArgentinaDateValue,
+} from "@/lib/dates";
 import { getFriendlyErrorMessage } from "@/lib/error-messages";
 import { shareBookingLink } from "@/lib/share-booking-link";
 import {
@@ -34,33 +39,6 @@ import {
   paymentStatusStyles,
 } from "@/lib/payment-ui";
 import { useCanSeeAmounts } from "@/hooks/useCanSeeAmounts";
-
-/** Inicio y fin del día local (ISO), para pedir solo los turnos de hoy. */
-function getDayRange(dayKey: string) {
-  const start = new Date(`${dayKey}T00:00:00`);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-
-  return { from: start.toISOString(), to: end.toISOString() };
-}
-
-function toLocalDayKey(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-function isToday(value: string) {
-  const date = new Date(value);
-  const today = new Date();
-
-  return (
-    date.getFullYear() === today.getFullYear() &&
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate()
-  );
-}
 
 type TodayAgendaCardProps = {
   /** Link público de reservas para el estado sin turnos, o null si no aplica. */
@@ -95,8 +73,9 @@ export function TodayAgendaCard({
   const { activeWorkspace } = useActiveWorkspace();
   const canSeeAmounts = useCanSeeAmounts();
   // Solo los turnos de hoy (cambia sola al pasar la medianoche).
-  const todayKey = toLocalDayKey(now);
-  const todayRange = useMemo(() => getDayRange(todayKey), [todayKey]);
+  // "Hoy" y su rango en hora de Argentina, sin importar la zona del celular.
+  const todayKey = toArgentinaDateValue(now);
+  const todayRange = useMemo(() => getArgentinaDayRange(todayKey), [todayKey]);
   const {
     appointments,
     error: appointmentsError,
@@ -136,14 +115,15 @@ export function TodayAgendaCard({
       appointments
         .filter(
           (appointment) =>
-            isToday(appointment.scheduledAt) && appointment.status !== "Cancelado",
+            getArgentinaDateKey(appointment.scheduledAt) === todayKey &&
+            appointment.status !== "Cancelado",
         )
         .sort(
           (left, right) =>
             new Date(left.scheduledAt).getTime() -
             new Date(right.scheduledAt).getTime(),
         ),
-    [appointments],
+    [appointments, todayKey],
   );
   const { laterLabel, visible: visibleAppointments } = useMemo(
     () => pickTodayAppointments(todayAppointments, now),

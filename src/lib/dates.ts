@@ -27,9 +27,11 @@ const TIME_VALUE_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
  * corre en UTC). `toISOString().slice(0, 10)` da el día siguiente entre las
  * 21:00 y las 23:59 de Argentina.
  */
-export function toArgentinaDateValue(date: Date = new Date()): string {
+export function toArgentinaDateValue(date: Date | string | number = new Date()): string {
   const values = new Map(
-    argentinaDateFormatter.formatToParts(date).map((part) => [part.type, part.value]),
+    argentinaDateFormatter
+      .formatToParts(date instanceof Date ? date : new Date(date))
+      .map((part) => [part.type, part.value]),
   );
 
   return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
@@ -153,4 +155,129 @@ export function tryArgentinaDateTimeToIso(dateValue: string, timeValue: string):
   } catch {
     return null;
   }
+}
+
+/** Clave de día "YYYY-MM-DD" en Argentina de un instante (ISO, Date o ms). */
+export function getArgentinaDateKey(value: Date | string | number): string {
+  return getArgentinaDateTimeParts(value).date;
+}
+
+/** Minutos desde la medianoche de Argentina del instante. */
+export function getArgentinaMinutesOfDay(value: Date | string | number): number {
+  return getArgentinaDateTimeParts(value).minutesOfDay;
+}
+
+/** Hora (0–23) del instante en Argentina. */
+export function getArgentinaHour(value: Date | string | number): number {
+  return Math.floor(getArgentinaMinutesOfDay(value) / 60);
+}
+
+function parseDateValue(dateValue: string) {
+  const match = DATE_VALUE_PATTERN.exec(dateValue);
+
+  if (!match) {
+    throw new Error("Fecha inválida.");
+  }
+
+  return { day: Number(match[3]), month: Number(match[2]), year: Number(match[1]) };
+}
+
+function utcToDateValue(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Suma días a una fecha "YYYY-MM-DD" (aritmética de calendario, sin zona). */
+export function addDaysToDateValue(dateValue: string, days: number): string {
+  const { day, month, year } = parseDateValue(dateValue);
+  return utcToDateValue(new Date(Date.UTC(year, month - 1, day + days)));
+}
+
+/** Lunes de la semana (lunes a domingo) de una fecha "YYYY-MM-DD". */
+export function getWeekStartDateValue(dateValue: string): string {
+  const { day, month, year } = parseDateValue(dateValue);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return addDaysToDateValue(dateValue, weekday === 0 ? -6 : 1 - weekday);
+}
+
+/** Primer día del mes de una fecha "YYYY-MM-DD". */
+export function getMonthStartDateValue(dateValue: string): string {
+  return `${dateValue.slice(0, 7)}-01`;
+}
+
+/** Primer día del mes siguiente de una fecha "YYYY-MM-DD". */
+export function getNextMonthStartDateValue(dateValue: string): string {
+  const { month, year } = parseDateValue(dateValue);
+  return utcToDateValue(new Date(Date.UTC(year, month, 1)));
+}
+
+export type ArgentinaInstantRange = {
+  /** Inicio (incluido), ISO en UTC. */
+  from: string;
+  /** Fin (excluido), ISO en UTC. */
+  to: string;
+};
+
+/** Desde/hasta (ISO) del día "YYYY-MM-DD" de Argentina: [00:00, 00:00 del día siguiente). */
+export function getArgentinaDayRange(dateValue: string): ArgentinaInstantRange {
+  return {
+    from: argentinaDateTimeToIso(dateValue, "00:00"),
+    to: argentinaDateTimeToIso(addDaysToDateValue(dateValue, 1), "00:00"),
+  };
+}
+
+/** Desde/hasta (ISO) de la semana lunes–domingo de Argentina que contiene la fecha. */
+export function getArgentinaWeekRange(dateValue: string): ArgentinaInstantRange {
+  const start = getWeekStartDateValue(dateValue);
+
+  return {
+    from: argentinaDateTimeToIso(start, "00:00"),
+    to: argentinaDateTimeToIso(addDaysToDateValue(start, 7), "00:00"),
+  };
+}
+
+/** Desde/hasta (ISO) del mes de Argentina que contiene la fecha. */
+export function getArgentinaMonthRange(dateValue: string): ArgentinaInstantRange {
+  return {
+    from: argentinaDateTimeToIso(getMonthStartDateValue(dateValue), "00:00"),
+    to: argentinaDateTimeToIso(getNextMonthStartDateValue(dateValue), "00:00"),
+  };
+}
+
+/*
+ * "Fechas de calendario" de la agenda: un Date a la medianoche LOCAL cuyo
+ * año/mes/día son los de una fecha de Argentina. Sirven para la grilla
+ * (getDate, getDay, toLocaleDateString sin zona, sumar días) sin importar la
+ * zona del navegador; nunca se comparan como instantes con un turno: el
+ * turno se ubica con `getArgentinaDateKey` y se compara con
+ * `calendarDateToValue`.
+ */
+
+/** Fecha de calendario (medianoche local) de una fecha "YYYY-MM-DD". */
+export function dateValueToCalendarDate(dateValue: string): Date {
+  const { day, month, year } = parseDateValue(dateValue);
+  return new Date(year, month - 1, day);
+}
+
+/** "YYYY-MM-DD" de una fecha de calendario (lee año/mes/día locales). */
+export function calendarDateToValue(date: Date): string {
+  const pad = (number: number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "Hoy" de Argentina como fecha de calendario. */
+export function getArgentinaTodayCalendarDate(now: Date = new Date()): Date {
+  return dateValueToCalendarDate(toArgentinaDateValue(now));
+}
+
+/** Fecha de calendario del día de Argentina en que cae el instante. */
+export function getArgentinaCalendarDate(value: Date | string | number): Date {
+  return dateValueToCalendarDate(getArgentinaDateKey(value));
+}
+
+/** `toLocaleDateString("es-AR", …)` de un instante, siempre en hora de Argentina. */
+export function formatArgentinaDate(
+  value: Date | string | number,
+  options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" },
+): string {
+  return toDate(value).toLocaleDateString("es-AR", { ...options, timeZone: ARGENTINA_TIME_ZONE });
 }

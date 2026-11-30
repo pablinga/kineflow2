@@ -1,5 +1,6 @@
 "use client";
 
+import { formatArgentinaTime } from "@/lib/dates";
 import { useCallback, useEffect, useState } from "react";
 import { useActiveWorkspace } from "@/hooks/useActiveWorkspace";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
@@ -135,7 +136,6 @@ function getPatient(
 }
 
 function mapIncomeRecord(row: IncomeAppointmentRow): IncomeRecord {
-  const date = new Date(row.scheduled_at);
   const paymentStatus = row.payment_status ?? "pending";
   const paymentMethod = row.payment_method ?? "";
   const paymentType = row.payment_type ?? "PARTICULAR";
@@ -143,7 +143,7 @@ function mapIncomeRecord(row: IncomeAppointmentRow): IncomeRecord {
 
   return {
     amount: Number(row.session_amount ?? 0),
-    date: formatDate(date),
+    date: formatDate(row.scheduled_at),
     depositLabel: row.deposit_status
       ? getDepositChipLabel(row.deposit_status, Number(row.deposit_amount) || null)
       : null,
@@ -163,11 +163,7 @@ function mapIncomeRecord(row: IncomeAppointmentRow): IncomeRecord {
     paymentType,
     scheduledAt: row.scheduled_at,
     status: appointmentStatusLabels[row.status],
-    time: date.toLocaleTimeString("es-AR", {
-      hour: "2-digit",
-      hour12: false,
-      minute: "2-digit",
-    }),
+    time: formatArgentinaTime(row.scheduled_at),
   };
 }
 

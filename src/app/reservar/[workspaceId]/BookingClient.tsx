@@ -1,5 +1,6 @@
 "use client";
 
+import { toArgentinaDateValue } from "@/lib/dates";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
@@ -134,7 +135,7 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
   const [artProviders, setArtProviders] = useState<ArtProvider[]>([]);
   const [professionalId, setProfessionalId] = useState("");
   const [fromDate, setFromDate] = useState(() =>
-    getMondayOfWeek(toDateValue(new Date())),
+    getMondayOfWeek(toArgentinaDateValue()),
   );
   const [slots, setSlots] = useState<FreeSlot[]>([]);
   const [availabilityMessage, setAvailabilityMessage] = useState("");
@@ -211,7 +212,7 @@ export function BookingClient({ workspaceId }: BookingClientProps) {
 
   const durationMinutes =
     workspace?.defaultSessionDurationMinutes ?? DEFAULT_DURATION_MINUTES;
-  const todayDate = toDateValue(new Date());
+  const todayDate = toArgentinaDateValue();
   const toDate = useMemo(
     () => toDateValue(addDays(new Date(`${fromDate}T12:00:00`), 6)),
     [fromDate],

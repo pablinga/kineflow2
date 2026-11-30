@@ -1,5 +1,6 @@
 "use client";
 
+import { calendarDateToValue } from "@/lib/dates";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, Search, Users, X } from "lucide-react";
 import { AgendaAppointmentRow } from "@/components/turnos/AgendaAppointmentRow";
@@ -57,7 +58,9 @@ export function DemoClient() {
   }, [selectedDate]);
   const daysWithAppointments = useMemo(
     () =>
-      new Set(appointments.map((appointment) => new Date(appointment.scheduledAt).toDateString())),
+      new Set(
+        appointments.map((appointment) => calendarDateToValue(new Date(appointment.scheduledAt))),
+      ),
     [appointments],
   );
   const dayAppointments = useMemo(
@@ -159,6 +162,8 @@ export function DemoClient() {
                 onPreviousWeek={() => setSelectedDate((date) => addDays(date ?? now, -7))}
                 onSelectDay={setSelectedDate}
                 selectedDate={selectedDate}
+                // La demo arma sus turnos en la zona del navegador.
+                today={now ?? undefined}
               />
             </div>
             {dayAppointments.length === 0 ? (

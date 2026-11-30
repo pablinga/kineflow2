@@ -63,7 +63,15 @@ import { AppointmentEvolutionModal } from "@/components/turnos/AppointmentEvolut
 import { getSupabaseClient } from "@/lib/supabase";
 import { CLINIC_PROFESSIONAL_STATUS } from "@/lib/clinic-professionals";
 import { getPatientPlanLimitBlock } from "@/lib/patient-plan-limit";
-import { formatArgentinaTime, toArgentinaDateValue } from "@/lib/dates";
+import {
+  calendarDateToValue,
+  formatArgentinaTime,
+  getArgentinaDateKey,
+  getArgentinaHour,
+  getArgentinaMinutesOfDay,
+  getArgentinaTodayCalendarDate,
+  toArgentinaDateValue,
+} from "@/lib/dates";
 import { isWorkspaceStaff } from "@/lib/workspace-permissions";
 import { getPrefilledSessionAmount } from "@/lib/attention-pricing";
 import { DEFAULT_SESSION_PRICE } from "@/lib/session-defaults";
@@ -170,16 +178,19 @@ function getCalendarStatusClass(appointment: Appointment, showPayment = true) {
   }`;
 }
 
+// Los días de la grilla son "fechas de calendario" (medianoche local con el
+// año/mes/día de Argentina, ver src/lib/dates.ts). Un turno se ubica por su
+// día y hora en Argentina, no en la zona del navegador.
 function sameDay(left: Date, right: Date) {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
+  return calendarDateToValue(left) === calendarDateToValue(right);
+}
+
+function isAppointmentOnDay(appointment: Appointment, day: Date) {
+  return getArgentinaDateKey(appointment.scheduledAt) === calendarDateToValue(day);
 }
 
 function compactDayLabel(date: Date) {
-  const today = new Date();
+  const today = getArgentinaTodayCalendarDate();
 
   if (sameDay(date, today)) {
     return "Hoy";
@@ -197,10 +208,8 @@ function compactDayLabel(date: Date) {
 }
 
 function getAppointmentStartMinutes(appointment: Appointment) {
-  const scheduledAt = new Date(appointment.scheduledAt);
-
-  if (!Number.isNaN(scheduledAt.getTime())) {
-    return scheduledAt.getHours() * 60 + scheduledAt.getMinutes();
+  if (!Number.isNaN(new Date(appointment.scheduledAt).getTime())) {
+    return getArgentinaMinutesOfDay(appointment.scheduledAt);
   }
 
   const [hours = 0, minutes = 0] = appointment.time.split(":").map(Number);
@@ -628,7 +637,9 @@ function LegacyAppointmentsPage() {
   const [signingAppointment, setSigningAppointment] =
     useState<Appointment | null>(null);
   const [view, setView] = useState<CalendarView>("month");
-  const [calendarDate, setCalendarDate] = useState(() => new Date());
+  const [calendarDate, setCalendarDate] = useState(() =>
+    getArgentinaTodayCalendarDate(),
+  );
   const [selectedMobileDay, setSelectedMobileDay] =
     useState<DayDetail | null>(null);
   const [originFilter, setOriginFilter] = useState("all");
@@ -671,7 +682,7 @@ function LegacyAppointmentsPage() {
 
     if (params.get("vista") === "dia") {
       setView("day");
-      setCalendarDate(new Date());
+      setCalendarDate(getArgentinaTodayCalendarDate());
     } else if (isCalendarView(storedView)) {
       setView(storedView);
     } else if (!window.matchMedia("(min-width: 1024px)").matches) {
@@ -896,12 +907,10 @@ function LegacyAppointmentsPage() {
   // De 8 a 20 h por defecto, ampliado si en la semana hay turnos fuera de ese
   // rango (si no, un turno a las 7:00 o a las 21:00 no aparecía).
   const timeSlots = useMemo(() => {
-    const weekStart = weekDays[0];
-    const weekEnd = addDays(weekStart, 7);
+    const weekKeys = new Set(weekDays.map(calendarDateToValue));
     const hours = filteredAppointments
-      .map((appointment) => new Date(appointment.scheduledAt))
-      .filter((date) => date >= weekStart && date < weekEnd)
-      .map((date) => date.getHours());
+      .filter((appointment) => weekKeys.has(getArgentinaDateKey(appointment.scheduledAt)))
+      .map((appointment) => getArgentinaHour(appointment.scheduledAt));
     const firstHour = Math.min(8, ...hours);
     const lastHour = Math.max(20, ...hours);
 
@@ -915,9 +924,7 @@ function LegacyAppointmentsPage() {
       [-1, 0, 1].map((offset) => {
         const date = addDays(calendarDate, offset);
         const appointmentsForDay = filteredAppointments
-          .filter((appointment) =>
-            sameDay(new Date(appointment.scheduledAt), date),
-          )
+          .filter((appointment) => isAppointmentOnDay(appointment, date))
           .sort(
             (a, b) =>
               new Date(a.scheduledAt).getTime() -
@@ -927,7 +934,7 @@ function LegacyAppointmentsPage() {
         return {
           appointments: appointmentsForDay,
           date,
-          isToday: sameDay(date, new Date()),
+          isToday: sameDay(date, getArgentinaTodayCalendarDate()),
         };
       }),
     [filteredAppointments, calendarDate],
@@ -938,9 +945,8 @@ function LegacyAppointmentsPage() {
     () =>
       new Set(
         filteredAppointments
-          .map((appointment) => new Date(appointment.scheduledAt))
-          .filter((date) => weekDays.some((day) => sameDay(day, date)))
-          .map((date) => date.toDateString()),
+          .map((appointment) => getArgentinaDateKey(appointment.scheduledAt))
+          .filter((key) => weekDays.some((day) => calendarDateToValue(day) === key)),
       ),
     [filteredAppointments, weekDays],
   );
@@ -980,7 +986,7 @@ function LegacyAppointmentsPage() {
 
   function getAppointmentsForDay(date: Date) {
     return filteredAppointments
-      .filter((appointment) => sameDay(new Date(appointment.scheduledAt), date))
+      .filter((appointment) => isAppointmentOnDay(appointment, date))
       .sort(
         (a, b) =>
           new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
@@ -1671,7 +1677,7 @@ function LegacyAppointmentsPage() {
           )}
           <button
             className="inline-flex h-10 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-ocean-700 transition-colors duration-150 ease-out active:bg-ocean-100"
-            onClick={() => setCalendarDate(new Date())}
+            onClick={() => setCalendarDate(getArgentinaTodayCalendarDate())}
             type="button"
           >
             Hoy
@@ -1815,7 +1821,7 @@ function LegacyAppointmentsPage() {
           {monthDays.map((day) => {
             const dayAppointments = getAppointmentsForDay(day);
             const isOutsideMonth = day.getMonth() !== calendarDate.getMonth();
-            const isToday = sameDay(day, new Date());
+            const isToday = sameDay(day, getArgentinaTodayCalendarDate());
 
             return (
               <div
@@ -1939,7 +1945,7 @@ function LegacyAppointmentsPage() {
   }
 
   function renderWeekView() {
-    const today = new Date();
+    const today = getArgentinaTodayCalendarDate();
 
     return (
       <>
@@ -2037,7 +2043,7 @@ function LegacyAppointmentsPage() {
                     key={`${day.toISOString()}-${hour}`}
                   >
                     {getAppointmentsForDay(day)
-                      .filter((appointment) => new Date(appointment.scheduledAt).getHours() === hour)
+                      .filter((appointment) => getArgentinaHour(appointment.scheduledAt) === hour)
                       .map((appointment) => renderWeekPill(appointment, "grid"))}
                   </div>
                 ))}
@@ -2096,7 +2102,7 @@ function LegacyAppointmentsPage() {
                 </button>
                 <button
                   className="inline-flex min-h-10 items-center justify-center rounded-md px-2 text-xs font-semibold text-ocean-800 transition hover:bg-ocean-50 sm:text-sm"
-                  onClick={() => setCalendarDate(new Date())}
+                  onClick={() => setCalendarDate(getArgentinaTodayCalendarDate())}
                   type="button"
                 >
                   Hoy

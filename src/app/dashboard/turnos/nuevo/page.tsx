@@ -43,7 +43,11 @@ import {
   DEFAULT_SESSION_PRICE,
 } from "@/lib/session-defaults";
 import { isWorkspaceStaff } from "@/lib/workspace-permissions";
-import { toArgentinaDateValue, tryArgentinaDateTimeToIso } from "@/lib/dates";
+import {
+  addDaysToDateValue,
+  toArgentinaDateValue,
+  tryArgentinaDateTimeToIso,
+} from "@/lib/dates";
 import { useCanSeeAmounts } from "@/hooks/useCanSeeAmounts";
 
 type ClinicProfessionalOption = {
@@ -493,11 +497,7 @@ export default function NewAppointmentPage() {
           durationMinutes: String(slotQueryDuration),
           from: slotWeekStart,
           professionalId: slotQueryProfessional,
-          to: (() => {
-            const end = new Date(`${slotWeekStart}T12:00:00`);
-            end.setDate(end.getDate() + 6);
-            return toArgentinaDateValue(end);
-          })(),
+          to: addDaysToDateValue(slotWeekStart, 6),
           workspaceId: activeWorkspaceId,
         });
         const response = await fetch(`/api/appointments/availability?${query}`, {
