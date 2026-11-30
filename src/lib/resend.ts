@@ -9,6 +9,8 @@ export async function sendResendEmail(params: {
   html: string;
   /** Etiqueta para los logs (sin datos personales). */
   logTag: string;
+  /** Dirección a la que llegan las respuestas (opcional). */
+  replyTo?: string;
   subject: string;
   text: string;
   to: string;
@@ -27,6 +29,7 @@ export async function sendResendEmail(params: {
       body: JSON.stringify({
         from: getResendFrom(),
         html: params.html,
+        ...(params.replyTo ? { reply_to: params.replyTo } : {}),
         subject: params.subject,
         text: params.text,
         to: params.to,
