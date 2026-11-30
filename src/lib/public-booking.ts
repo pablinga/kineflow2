@@ -785,9 +785,9 @@ export async function isSlotAvailable(params: {
     return false;
   }
 
-  const date = formatDateValue(
-    new Date(`${params.scheduledAt.slice(0, 10)}T00:00:00.000Z`),
-  );
+  // Día en Argentina: el ISO viene en UTC y un turno de las 21:00 o más
+  // tarde cae en el día siguiente si se toma `slice(0, 10)`.
+  const date = formatArgentinaDateValue(scheduledAt);
   const slots = await getFreeSlots({
     admin: params.admin,
     context: params.context,

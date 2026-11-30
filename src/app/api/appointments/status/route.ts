@@ -6,14 +6,13 @@ import {
 import { toArgentinaDateValue } from "@/lib/dates";
 import { loadDepositSettings, refundDeposit } from "@/lib/deposit-payments";
 import { type DepositStatus, decideCancellationRefund } from "@/lib/deposits";
+import {
+  type SettableAppointmentStatus,
+  decideStatusChange,
+  parseStatusChangeRequest,
+} from "@/lib/appointment-status-rules";
 
-type AppointmentStatus =
-  | "pending"
-  | "attended"
-  | "cancelled"
-  | "no_show"
-  | "rescheduled"
-  | "awaiting_payment";
+type AppointmentStatus = SettableAppointmentStatus | "awaiting_payment";
 
 type AppointmentRow = {
   appointment_origin: string | null;
@@ -51,19 +50,24 @@ export async function POST(request: Request) {
     );
   }
 
-  const { appointmentId, cancelledBy, status } = (await request.json()) as {
-    appointmentId?: string;
-    /** Quién cancela: define si se devuelve la seña (por defecto, el profesional). */
-    cancelledBy?: "patient" | "professional";
-    status?: AppointmentStatus;
-  };
+  let body: unknown;
 
-  if (!appointmentId || !status) {
+  try {
+    body = await request.json();
+  } catch {
     return NextResponse.json(
-      { error: "Faltan datos para actualizar el turno." },
+      { error: "El pedido no tiene el formato esperado." },
       { status: 400 },
     );
   }
+
+  const parsed = parseStatusChangeRequest(body);
+
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.httpStatus });
+  }
+
+  const { appointmentId, cancelledBy, status } = parsed.request;
 
   const supabase = getSupabaseServerClient(token);
   const admin = getSupabaseAdminClient();
@@ -95,7 +99,15 @@ export async function POST(request: Request) {
     .eq("id", appointmentId)
     .maybeSingle();
 
-  if (appointmentError || !appointment) {
+  if (appointmentError) {
+    console.error("appointment status lookup failed", appointmentError);
+    return NextResponse.json(
+      { error: "No pudimos actualizar el turno." },
+      { status: 500 },
+    );
+  }
+
+  if (!appointment) {
     return NextResponse.json(
       { error: "No encontramos el turno." },
       { status: 404 },
@@ -103,6 +115,8 @@ export async function POST(request: Request) {
   }
 
   const currentAppointment = appointment as AppointmentRow;
+  // Se usa el service role (para actualizar el tratamiento y la seña), así que
+  // el acceso se verifica acá: dueño del turno o staff del espacio.
   const [{ data: membership }, { data: workspace }] = currentAppointment.workspace_id
     ? await Promise.all([
         admin
@@ -119,47 +133,27 @@ export async function POST(request: Request) {
           .maybeSingle(),
       ])
     : [{ data: null }, { data: null }];
-  const membershipRole = (membership as { role?: string } | null)?.role;
-  // Staff = ADMIN, o RECEPCION en una clínica (igual que is_workspace_staff).
-  const isWorkspaceStaff =
-    membershipRole === "ADMIN" ||
-    (membershipRole === "RECEPCION" &&
-      (workspace as { type?: string } | null)?.type === "CLINICA");
-  const canUpdateAppointment =
-    currentAppointment.owner_id === user.id || isWorkspaceStaff;
+  const decision = decideStatusChange(parsed.request, {
+    actor: {
+      membershipRole: (membership as { role?: string } | null)?.role ?? null,
+      userId: user.id,
+    },
+    appointment: {
+      appointmentOrigin: currentAppointment.appointment_origin,
+      ownerId: currentAppointment.owner_id,
+      scheduledAt: currentAppointment.scheduled_at,
+      status: currentAppointment.status,
+      workspaceId: currentAppointment.workspace_id,
+    },
+    workspaceType: (workspace as { type?: string } | null)?.type ?? null,
+  });
 
-  if (!canUpdateAppointment) {
-    return NextResponse.json(
-      { error: "No tenés permisos para actualizar este turno." },
-      { status: 403 },
-    );
-  }
-
-  // En un turno de clínica, el profesional asignado solo registra asistencia;
-  // cancelarlo o cambiarlo a otro estado le corresponde a la clínica (staff).
-  if (
-    currentAppointment.appointment_origin === "clinic" &&
-    !isWorkspaceStaff &&
-    status !== "attended" &&
-    status !== "no_show"
-  ) {
-    return NextResponse.json(
-      { error: "Este turno lo gestiona la clínica: solo podés registrar la asistencia." },
-      { status: 403 },
-    );
-  }
-
-  // Un turno esperando la seña solo se puede cancelar (o se libera solo al
-  // vencer); la asistencia se registra cuando ya está confirmado.
-  if (currentAppointment.status === "awaiting_payment" && status !== "cancelled") {
-    return NextResponse.json(
-      { error: "Este turno todavía espera el pago de la seña." },
-      { status: 409 },
-    );
+  if (!decision.ok) {
+    return NextResponse.json({ error: decision.error }, { status: decision.httpStatus });
   }
 
   const cancelling = status === "cancelled" && currentAppointment.status !== "cancelled";
-  const cancellationActor = cancelledBy === "patient" ? "patient" : "professional";
+  const cancellationActor = cancelledBy;
 
   let treatmentCompleted: { totalSessions: number } | null = null;
   let treatmentUpdate: {

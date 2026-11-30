@@ -1,4 +1,4 @@
-const ARGENTINA_TIME_ZONE = "America/Argentina/Buenos_Aires";
+export const ARGENTINA_TIME_ZONE = "America/Argentina/Buenos_Aires";
 
 const argentinaDateFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
@@ -6,6 +6,20 @@ const argentinaDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: ARGENTINA_TIME_ZONE,
   year: "numeric",
 });
+
+const argentinaDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+  minute: "2-digit",
+  month: "2-digit",
+  second: "2-digit",
+  timeZone: ARGENTINA_TIME_ZONE,
+  year: "numeric",
+});
+
+const DATE_VALUE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_VALUE_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 /**
  * Fecha "YYYY-MM-DD" del instante dado en hora de Argentina. Usa la zona
@@ -19,4 +33,124 @@ export function toArgentinaDateValue(date: Date = new Date()): string {
   );
 
   return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
+}
+
+export type ArgentinaDateTimeParts = {
+  /** "YYYY-MM-DD" en hora de Argentina. */
+  date: string;
+  /** "HH:MM" (24 h) en hora de Argentina. */
+  time: string;
+  /** 0 = domingo … 6 = sábado, del día en Argentina. */
+  weekday: number;
+  /** Minutos desde la medianoche de Argentina. */
+  minutesOfDay: number;
+};
+
+function toDate(value: Date | string | number) {
+  return value instanceof Date ? value : new Date(value);
+}
+
+function readParts(date: Date) {
+  const values = new Map(
+    argentinaDateTimeFormatter.formatToParts(date).map((part) => [part.type, part.value]),
+  );
+
+  return {
+    day: Number(values.get("day")),
+    hour: Number(values.get("hour")),
+    minute: Number(values.get("minute")),
+    month: Number(values.get("month")),
+    second: Number(values.get("second")),
+    year: Number(values.get("year")),
+  };
+}
+
+/**
+ * Fecha, hora, día de la semana y minutos del día de un instante, en hora de
+ * Argentina. No depende de la zona del navegador ni del servidor.
+ */
+export function getArgentinaDateTimeParts(
+  value: Date | string | number,
+): ArgentinaDateTimeParts {
+  const date = toDate(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Fecha inválida.");
+  }
+
+  const parts = readParts(date);
+  const pad = (number: number) => String(number).padStart(2, "0");
+
+  return {
+    date: `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`,
+    minutesOfDay: parts.hour * 60 + parts.minute,
+    time: `${pad(parts.hour)}:${pad(parts.minute)}`,
+    weekday: new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay(),
+  };
+}
+
+/** "HH:MM" del instante en hora de Argentina. */
+export function formatArgentinaTime(value: Date | string | number): string {
+  return getArgentinaDateTimeParts(value).time;
+}
+
+/** Diferencia (ms) entre la hora de pared de Argentina y UTC en ese instante. */
+function argentinaOffsetMs(instantMs: number) {
+  const parts = readParts(new Date(instantMs));
+  const wallMs = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
+
+  return wallMs - Math.floor(instantMs / 1000) * 1000;
+}
+
+/**
+ * Instante (ISO en UTC) de una fecha "YYYY-MM-DD" y hora "HH:MM" de Argentina.
+ * Reemplaza a `new Date(`${date}T${time}`).toISOString()`, que interpreta la
+ * hora en la zona del navegador: con el celular en otra zona el turno quedaba
+ * corrido. Toma el offset de la base de zonas (hoy UTC-3 fijo, sin horario
+ * de verano), así sigue bien si Argentina vuelve a cambiarlo.
+ */
+export function argentinaDateTimeToIso(dateValue: string, timeValue: string): string {
+  const dateMatch = DATE_VALUE_PATTERN.exec(dateValue);
+  const timeMatch = TIME_VALUE_PATTERN.exec(timeValue);
+
+  if (!dateMatch || !timeMatch) {
+    throw new Error("Fecha u hora inválida.");
+  }
+
+  const [, year, month, day] = dateMatch.map(Number);
+  const [, hour, minute, second = 0] = timeMatch.map((part) => Number(part ?? 0));
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    throw new Error("Fecha u hora inválida.");
+  }
+
+  const wallMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(wallMs);
+
+  // 2026-02-31 y similares: Date.UTC los corre al mes siguiente.
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+    throw new Error("Fecha u hora inválida.");
+  }
+
+  // Dos pasadas: con el offset estimado y con el del instante resultante.
+  let instantMs = wallMs - argentinaOffsetMs(wallMs);
+  instantMs = wallMs - argentinaOffsetMs(instantMs);
+
+  return new Date(instantMs).toISOString();
+}
+
+/** Igual que `argentinaDateTimeToIso`, pero devuelve null si la fecha u hora no son válidas. */
+export function tryArgentinaDateTimeToIso(dateValue: string, timeValue: string): string | null {
+  try {
+    return argentinaDateTimeToIso(dateValue, timeValue);
+  } catch {
+    return null;
+  }
 }
