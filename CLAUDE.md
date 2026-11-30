@@ -353,6 +353,19 @@ Revisión de UX del dashboard en tres bloques (commits `4420409`, `b9b8297`, `01
 - La Agenda espera `initialLoaded` de `usePatients` (no `loaded`, que vuelve a false en cada actualización).
 - Medido (build de producción, 4G, CPU ×4, +300 ms a la base): volver a Agenda 1,2 s → 0,24 s; volver a Pacientes 1,3 s → 0,19 s. Si algo se cambió desde otra pantalla (ej. asistencia desde la ficha), al volver se ve el dato anterior hasta que llega la actualización (menos de un segundo).
 
+### Endurecimiento de seguridad (2026-11-30)
+
+- Surgió del comité de revisión (informe consolidado como artifact). `202611300001_security_hardening.sql`:
+  - Guardas BEFORE UPDATE `guard_workspace_member_self_update` y `guard_clinic_professional_self_update`: quien no es admin/dueño solo puede responder su invitación (status, responded_at, user_id/professional_id = él mismo). Antes un invitado podía cambiar `workspace_id`/`role` y quedar ADMIN de cualquier espacio.
+  - `guard_profile_self_update`: desde el cliente solo se editan datos de contacto y las marcas del checklist (lista de columnas editables; lo demás —plan, prueba, `account_type`, email, suscripción— solo service role o funciones internas).
+  - Las guardas actúan solo si `current_user` es `authenticated`/`anon`: funciones SECURITY DEFINER y service role no quedan afectadas.
+  - `answer_clinic_professional_invitation`: con sesión solo para uno mismo; sin sesión solo para una cuenta creada en la última hora con el email de la invitación (flujo de registro).
+  - `find_kinesiologist_by_email` (+ `can_invite_clinic_professionals`, `is_kinesiologist_with_email`): búsqueda acotada que usa Equipo; la policy de `clinic_professionals` ya no depende de leer `profiles`. Se alineó esa policy de QA con la de prod.
+  - Revoke a `anon` (y a `authenticated` en los throttles) de funciones internas.
+- `202611300002_drop_broad_kinesiologist_search.sql`: borra "Clinics can search kinesiologists" (un CONSULTORIO leía todas las columnas de todos los kinesiólogos). Va después de desplegar el código.
+- Dependencias: next 15.5.29, sharp 0.35.6, parches de postcss/nanoid/source-map-js. Queda una alerta alta en el postcss interno de Next (solo build); se va con Next 16.
+- Instalar dependencias en la nube: cambiar temporalmente `xlsx` a `0.18.5`, instalar y restaurar la entrada original de `xlsx` en `package.json` y en el lock (y sacar del lock las dependencias de xlsx 0.18.5).
+
 ## Pendientes abiertos (al 2026-10-28)
 
 - **Mercado Pago:** nunca entró un pago real. Con el primer cliente que pague, correr `supabase/queries/mercadopago-matching.sql` (¿se conservó la `external_reference`? ¿quedó ACTIVE?). Sin sandbox ni pago de prueba, por decisión del usuario.
