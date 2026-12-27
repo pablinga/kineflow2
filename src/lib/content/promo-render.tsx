@@ -4,12 +4,22 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { buildSeriesCalendar, type PromoFields, type PromoTheme } from "./promo-image.ts";
+import {
+  buildSeriesCalendar,
+  isPromoPhotoFile,
+  splitHighlightedTitle,
+  type PromoFields,
+  type PromoTheme,
+} from "./promo-image.ts";
 
 // Pieza "promo" 1080×1350 (feed de Instagram): bajada arriba, una maqueta de
 // la app en el medio y la marca abajo. next/og (Satori) arma el PNG y sharp
 // lo pasa a JPEG. Satori solo entiende flexbox: todo div con más de un hijo
 // lleva display: flex.
+//
+// Variante "foto": foto real a pantalla completa (src/assets/social/fotos,
+// 4:5), degradado oscuro arriba con el titular en blanco y la franja de la
+// marca abajo. Las fotos dejan despejado el tercio superior para el texto.
 
 const INK = "#0D1B2A";
 const BRAND = "#1565FF";
@@ -488,7 +498,255 @@ function SerieVisual({ fields }: { fields: NonNullable<PromoFields["serie"]> }) 
   );
 }
 
+function Footer({ cta, icon, background }: { background: string; cta: string; icon: string }) {
+  return (
+    <div
+      style={{
+        alignItems: "center",
+        background,
+        color: "#FFFFFF",
+        display: "flex",
+        height: 150,
+        justifyContent: "space-between",
+        padding: "0 88px",
+        width: "100%",
+      }}
+    >
+      <div style={{ alignItems: "center", display: "flex", fontSize: 40, fontWeight: 800, gap: 20 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" height={68} src={icon} width={68} />
+        KineFlow
+      </div>
+      <div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>
+        {cta ? `${cta} · ` : ""}
+        <span style={{ color: GREEN, marginLeft: cta ? 10 : 0 }}>kineflow.ar</span>
+      </div>
+    </div>
+  );
+}
+
+/** Foto de la carpeta fotos/ llevada a 1080×1350 (cover) como data URI; null si no existe. */
+async function loadPhoto(file: string): Promise<string | null> {
+  if (!isPromoPhotoFile(file)) return null;
+  try {
+    const data = await readFile(path.join(assetsDir, "fotos", file));
+    const jpeg = await sharp(data)
+      .rotate()
+      .resize(WIDTH, HEIGHT, { fit: "cover", position: "centre" })
+      .jpeg({ quality: 92 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+async function loadFonts() {
+  const assets = await loadAssets();
+  return [
+    { data: assets.medium, name: "Inter", style: "normal" as const, weight: 500 as const },
+    { data: assets.bold, name: "Inter", style: "normal" as const, weight: 800 as const },
+  ];
+}
+
+async function renderFotoJpeg(fields: PromoFields, photo: string) {
+  const assets = await loadAssets();
+  const words = splitHighlightedTitle(fields.title, fields.highlight);
+  const titleLength = words.reduce((total, word) => total + word.text.length + 1, 0);
+  const titleSize = titleLength > 34 ? 76 : 86;
+
+  const response = new ImageResponse(
+    (
+      <div
+        style={{
+          background: INK,
+          color: "#FFFFFF",
+          display: "flex",
+          fontFamily: "Inter",
+          height: "100%",
+          position: "relative",
+          width: "100%",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" height={HEIGHT} src={photo} style={{ left: 0, position: "absolute", top: 0 }} width={WIDTH} />
+        <div
+          style={{
+            backgroundImage:
+              "linear-gradient(180deg, rgba(13,27,42,0.74) 0%, rgba(13,27,42,0.5) 38%, rgba(13,27,42,0.16) 72%, rgba(13,27,42,0) 100%)",
+            display: "flex",
+            height: 660,
+            left: 0,
+            position: "absolute",
+            top: 0,
+            width: WIDTH,
+          }}
+        />
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            left: 80,
+            position: "absolute",
+            textShadow: "0 2px 18px rgba(13,27,42,0.35)",
+            top: 84,
+            width: 920,
+          }}
+        >
+          {fields.eyebrow ? (
+            <div style={{ color: GREEN, display: "flex", fontSize: 28, fontWeight: 800, letterSpacing: 3, marginBottom: 20 }}>
+              {fields.eyebrow.toUpperCase()}
+            </div>
+          ) : null}
+          <div
+            style={{
+              columnGap: Math.round(titleSize * 0.26),
+              display: "flex",
+              flexWrap: "wrap",
+              fontSize: titleSize,
+              fontWeight: 800,
+              letterSpacing: -2.5,
+              lineHeight: 1.06,
+            }}
+          >
+            {words.flatMap((word, index) => [
+              // Salto de renglón: un elemento de ancho completo y alto cero.
+              word.lineBreak ? <div key={`br-${index}`} style={{ display: "flex", height: 0, width: "100%" }} /> : null,
+              <div key={index} style={{ color: word.highlight ? GREEN : "#FFFFFF", display: "flex" }}>
+                {word.text}
+              </div>,
+            ])}
+          </div>
+          {fields.subtitle ? (
+            <div style={{ display: "flex", fontSize: 40, fontWeight: 500, lineHeight: 1.3, marginTop: 26, maxWidth: 900 }}>
+              {fields.subtitle}
+            </div>
+          ) : null}
+        </div>
+        <div style={{ bottom: 0, display: "flex", left: 0, position: "absolute", width: WIDTH }}>
+          <Footer background={INK} cta={fields.cta} icon={assets.icon} />
+        </div>
+      </div>
+    ),
+    { fonts: await loadFonts(), height: HEIGHT, width: WIDTH },
+  );
+
+  const png = Buffer.from(await response.arrayBuffer());
+  return sharp(png).flatten({ background: INK }).jpeg({ mozjpeg: true, quality: 85 }).toBuffer();
+}
+
+/** Slide de pasos: pasos grandes como titular, nota opcional y el celular con la captura abajo. */
+async function renderPasosJpeg(fields: PromoFields, pasos: NonNullable<PromoFields["pasos"]>) {
+  const assets = await loadAssets();
+  const theme = THEMES[fields.theme];
+  const screenshot = pasos.captura ? await loadScreenshot(pasos.captura) : null;
+
+  const response = new ImageResponse(
+    (
+      <div
+        style={{
+          background: theme.background,
+          color: theme.text,
+          display: "flex",
+          flexDirection: "column",
+          fontFamily: "Inter",
+          height: "100%",
+          position: "relative",
+          width: "100%",
+        }}
+      >
+        <div
+          style={{
+            background: theme.blob,
+            borderRadius: 999,
+            display: "flex",
+            height: 520,
+            opacity: theme.blobOpacity,
+            position: "absolute",
+            right: -180,
+            top: -160,
+            width: 520,
+          }}
+        />
+        <div style={{ display: "flex", flex: 1, flexDirection: "column", overflow: "hidden", padding: "84px 80px 0" }}>
+          {fields.eyebrow ? (
+            <div style={{ color: theme.eyebrow, display: "flex", fontSize: 28, fontWeight: 800, letterSpacing: 3, marginBottom: 30 }}>
+              {fields.eyebrow.toUpperCase()}
+            </div>
+          ) : null}
+          <div style={{ display: "flex", flexDirection: "column", gap: 30 }}>
+            {pasos.items.map((item, index) => (
+              <div key={`${item.number}-${index}`} style={{ alignItems: "center", display: "flex", gap: 32 }}>
+                <div
+                  style={{
+                    alignItems: "center",
+                    background: theme.text === "#FFFFFF" ? "#FFFFFF" : BRAND,
+                    borderRadius: 999,
+                    color: theme.text === "#FFFFFF" ? theme.background : "#FFFFFF",
+                    display: "flex",
+                    flexShrink: 0,
+                    fontSize: 64,
+                    fontWeight: 800,
+                    height: 112,
+                    justifyContent: "center",
+                    width: 112,
+                  }}
+                >
+                  {item.number || String(index + 1)}
+                </div>
+                <div style={{ display: "flex", flex: 1, flexDirection: "column", gap: 6, minWidth: 0 }}>
+                  <div style={{ display: "flex", fontSize: 58, fontWeight: 800, letterSpacing: -2, lineHeight: 1.06 }}>
+                    {item.text}
+                  </div>
+                  {item.detail ? (
+                    <div style={{ color: theme.muted, display: "flex", fontSize: 34, fontWeight: 500, lineHeight: 1.3 }}>
+                      {item.detail}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+          {pasos.note ? (
+            <div
+              style={{
+                background: theme.footer,
+                borderRadius: 28,
+                color: "#FFFFFF",
+                display: "flex",
+                fontSize: 36,
+                fontWeight: 500,
+                lineHeight: 1.35,
+                marginTop: 40,
+                padding: "28px 36px",
+              }}
+            >
+              {pasos.note}
+            </div>
+          ) : null}
+          {screenshot ? (
+            <div style={{ display: "flex", flex: 1, justifyContent: "center", marginTop: 36 }}>
+              <PhoneVisual displayWidth={560} screenshot={screenshot} sticker="" theme={theme} tilt={false} />
+            </div>
+          ) : null}
+        </div>
+        <Footer background={theme.footer} cta={fields.cta} icon={assets.icon} />
+      </div>
+    ),
+    { fonts: await loadFonts(), height: HEIGHT, width: WIDTH },
+  );
+
+  const png = Buffer.from(await response.arrayBuffer());
+  return sharp(png).flatten({ background: theme.background }).jpeg({ mozjpeg: true, quality: 85 }).toBuffer();
+}
+
 export async function renderPromoJpeg(fields: PromoFields) {
+  if (fields.visual === "foto" && fields.foto) {
+    const photo = await loadPhoto(fields.foto.file);
+    if (photo) return renderFotoJpeg(fields, photo);
+  }
+  if (fields.visual === "pasos" && fields.pasos) return renderPasosJpeg(fields, fields.pasos);
+
   const assets = await loadAssets();
   const theme = THEMES[fields.theme];
   const side = fields.layout === "costado";
@@ -591,37 +849,10 @@ export async function renderPromoJpeg(fields: PromoFields) {
             </div>
           </div>
         )}
-        <div
-          style={{
-            alignItems: "center",
-            background: theme.footer,
-            color: "#FFFFFF",
-            display: "flex",
-            height: 150,
-            justifyContent: "space-between",
-            padding: "0 88px",
-          }}
-        >
-          <div style={{ alignItems: "center", display: "flex", fontSize: 40, fontWeight: 800, gap: 20 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="" height={68} src={assets.icon} width={68} />
-            KineFlow
-          </div>
-          <div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>
-            {fields.cta ? `${fields.cta} · ` : ""}
-            <span style={{ color: GREEN, marginLeft: fields.cta ? 10 : 0 }}>kineflow.ar</span>
-          </div>
-        </div>
+        <Footer background={theme.footer} cta={fields.cta} icon={assets.icon} />
       </div>
     ),
-    {
-      fonts: [
-        { data: assets.medium, name: "Inter", style: "normal", weight: 500 },
-        { data: assets.bold, name: "Inter", style: "normal", weight: 800 },
-      ],
-      height: HEIGHT,
-      width: WIDTH,
-    },
+    { fonts: await loadFonts(), height: HEIGHT, width: WIDTH },
   );
 
   const png = Buffer.from(await response.arrayBuffer());

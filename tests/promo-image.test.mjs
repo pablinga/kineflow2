@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSeriesCalendar, normalizePromoFields, parseSocialImageFile } from "../src/lib/content/promo-image.ts";
+import {
+  buildSeriesCalendar,
+  isPromoPhotoFile,
+  normalizePromoFields,
+  parseSocialImageFile,
+  splitHighlightedTitle,
+} from "../src/lib/content/promo-image.ts";
 
 test("parseSocialImageFile acepta solo <uuid>.jpg", () => {
   assert.equal(
@@ -123,4 +129,70 @@ test("captura: solo un nombre de archivo .jpg de la carpeta, sin rutas", () => {
     assert.equal(unsafe.visual, "ninguno");
     assert.equal(unsafe.captura, undefined);
   }
+});
+
+test("foto: solo nombres NN-slug.jpg de la carpeta de fotos, nunca rutas", () => {
+  assert.equal(isPromoPhotoFile("02-quien-no-volvio.jpg"), true);
+  assert.equal(isPromoPhotoFile("06-precio.jpg"), true);
+  for (const bad of ["../02-x.jpg", "fotos/02-x.jpg", "02-x.png", "x.jpg", "02-X.jpg", "02--x.jpg", "02-x.jpg/..", "/etc/passwd"]) {
+    assert.equal(isPromoPhotoFile(bad), false, bad);
+  }
+
+  const ok = normalizePromoFields({ foto: { file: "03-qr-consultorio.jpg" }, title: "Un QR", visual: "foto" });
+  assert.equal(ok.visual, "foto");
+  assert.deepEqual(ok.foto, { file: "03-qr-consultorio.jpg" });
+
+  const bad = normalizePromoFields({ foto: { file: "../../.env" }, title: "Un QR", visual: "foto" });
+  assert.equal(bad.visual, "ninguno");
+  assert.equal(bad.foto, undefined);
+
+  // cta vacío = franja solo con la marca.
+  assert.equal(normalizePromoFields({ cta: "", foto: { file: "06-precio.jpg" }, title: "x", visual: "foto" }).cta, "");
+});
+
+test("splitHighlightedTitle marca las palabras del resaltado y corta renglón al empezar una frase", () => {
+  assert.deepEqual(splitHighlightedTitle("¿Quién no volvió?", "no volvió?"), [
+    { highlight: false, text: "¿Quién" },
+    { highlight: true, text: "no" },
+    { highlight: true, text: "volvió?" },
+  ]);
+
+  const recepcion = splitHighlightedTitle("Recepción da turnos. Sin ver la plata.", "sin ver la plata.");
+  assert.deepEqual(
+    recepcion.filter((w) => w.highlight).map((w) => w.text),
+    ["Sin", "ver", "la", "plata."],
+  );
+  assert.equal(recepcion[3].lineBreak, true);
+  assert.equal(recepcion.filter((w) => w.lineBreak).length, 1);
+
+  // En medio de la frase no corta.
+  assert.equal(splitHighlightedTitle("Un QR en tu consultorio.", "QR").some((w) => w.lineBreak), false);
+
+  // Resaltado que no está en el título: se agrega al final.
+  assert.deepEqual(
+    splitHighlightedTitle("Tu agenda", "sin papel").map((w) => [w.text, w.highlight]),
+    [["Tu", false], ["agenda", false], ["sin", true], ["papel", true]],
+  );
+  assert.equal(splitHighlightedTitle("Sin resaltado", "").every((w) => !w.highlight), true);
+});
+
+test("pasos: hasta 3, captura validada y el primer paso sirve de título", () => {
+  const fields = normalizePromoFields({
+    pasos: {
+      captura: "importar-columnas.jpg",
+      items: [{ number: "1", text: "Subí tu Excel o CSV" }, { text: "" }, { text: "b" }, { text: "c" }, { text: "d" }],
+      note: "Hasta 2.000 pacientes",
+    },
+    visual: "pasos",
+  });
+  assert.equal(fields.title, "Subí tu Excel o CSV");
+  assert.equal(fields.pasos.items.length, 3);
+  assert.equal(fields.pasos.captura, "importar-columnas.jpg");
+  assert.equal(fields.pasos.note, "Hasta 2.000 pacientes");
+
+  const unsafe = normalizePromoFields({ pasos: { captura: "../x.jpg", items: [{ text: "a" }] }, visual: "pasos" });
+  assert.equal(unsafe.pasos.captura, "");
+
+  assert.equal(normalizePromoFields({ pasos: { items: [] }, visual: "pasos" }), null);
+  assert.equal(normalizePromoFields({ pasos: { items: [] }, title: "x", visual: "pasos" }).visual, "ninguno");
 });
