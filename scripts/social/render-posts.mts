@@ -105,7 +105,7 @@ const POSTS: Post[] = [
     "2027-01-28-febrero-ordenado",
     "08-febrero-ordenado.jpg",
     "Arrancá febrero ordenado.",
-    "5 cosas para dejar listas antes del 1° (en el texto del post).",
+    "5 cosas para dejar listas antes del 1°.",
     "febrero",
   ),
 ];
